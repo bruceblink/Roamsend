@@ -187,8 +187,12 @@ impl AlterSendmeApp {
     }
 
     pub(crate) fn copy_history_ticket(&mut self, ticket: String, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ticket.into());
-        self.status = self.text("sender.ticketCopied");
+        let copied = self.write_ticket_clipboard(&ticket, cx);
+        self.status = self.text(if copied {
+            "sender.ticketCopied"
+        } else {
+            "errors.copyFailed"
+        });
         cx.notify();
     }
 

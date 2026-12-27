@@ -98,7 +98,9 @@ impl AlterSendmeApp {
                 if self.preferences.auto_copy_ticket {
                     // Only this readiness result owns the clipboard side effect. Event replay
                     // and later progress snapshots never copy a bearer ticket again.
-                    cx.write_to_clipboard(ticket.clone().into());
+                    if !self.write_ticket_clipboard(&ticket, cx) {
+                        tracing::warn!("automatic ticket copy failed");
+                    }
                 }
                 self.ticket = Some(ticket);
                 self.send_progress.total = result.size();
@@ -317,9 +319,13 @@ impl AlterSendmeApp {
             "explicit ticket copy requested"
         );
         if let Some(ticket) = self.ticket.clone() {
-            cx.write_to_clipboard(ticket.into());
-            tracing::info!("explicit ticket copy clipboard write returned");
-            self.status = self.text("sender.ticketCopied");
+            let copied = self.write_ticket_clipboard(&ticket, cx);
+            tracing::info!(copied, "explicit ticket copy clipboard write returned");
+            self.status = self.text(if copied {
+                "sender.ticketCopied"
+            } else {
+                "errors.copyFailed"
+            });
             cx.notify();
         }
     }
