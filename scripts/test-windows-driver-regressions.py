@@ -163,6 +163,60 @@ class TicketCopyRegression(unittest.TestCase):
         self.assertTrue(harness.report["explicit_copy_failures"][0]["clipboard_marker_retained"])
         self.assertNotIn("test-ticket", json.dumps(harness.report))
 
+    def test_windows_native_read_success_does_not_require_forms_match(self):
+        harness, state = self.harness()
+        request = harness.driver.request.side_effect
+
+        def enriched(operation):
+            value = request(operation)
+            if operation["op"] == "clipboard_observe":
+                value.update(native_utf8_bytes=11, forms_utf8_bytes=0,
+                             native_buffer_bytes=24, readers_match=False,
+                             hidden_ticket="test-ticket")
+            return value
+
+        harness.driver.request.side_effect = enriched
+        with patch.object(self.module.sys, "platform", "win32"):
+            self.assertEqual(self.module.Acceptance.start_sender(harness), "test-ticket")
+        observation = harness.report["explicit_copy_successes"][0]
+        self.assertTrue(observation["clipboard_matches"])
+        self.assertEqual(observation["clipboard_after_success"]["native_utf8_bytes"], 11)
+        self.assertEqual(observation["clipboard_after_success"]["forms_utf8_bytes"], 0)
+        self.assertFalse(observation["clipboard_after_success"]["readers_match"])
+        self.assertNotIn("test-ticket", json.dumps(harness.report))
+        self.assertNotIn("hidden_ticket", json.dumps(harness.report))
+        self.assertEqual(state["copy_reads"], 2)
+        self.assertEqual(harness.ui.call_count, 1)
+
+    def test_windows_metadata_does_not_replace_exact_native_read(self):
+        harness, _ = self.harness(copied=False)
+        request = harness.driver.request.side_effect
+        original = self.module.wait_for
+
+        def enriched(operation):
+            value = request(operation)
+            if operation["op"] == "clipboard_observe":
+                value.update(native_utf8_bytes=True, forms_utf8_bytes=2**40,
+                             native_buffer_bytes=24, readers_match=True,
+                             hidden_ticket="test-ticket")
+            return value
+
+        def bounded(description, operation, timeout=30):
+            return original(description, operation, timeout=min(timeout, 0.16))
+
+        harness.driver.request.side_effect = enriched
+        with patch.object(self.module, "wait_for", bounded), patch.object(self.module.sys, "platform", "win32"):
+            with self.assertRaisesRegex(AssertionError, "explicit copy"):
+                self.module.Acceptance.start_sender(harness)
+        observation = harness.report["explicit_copy_failures"][0]
+        self.assertFalse(observation["clipboard_matches"])
+        after = observation["clipboard_after_failure"]
+        self.assertNotIn("native_utf8_bytes", after)
+        self.assertNotIn("forms_utf8_bytes", after)
+        self.assertTrue(after["readers_match"])
+        self.assertNotIn("test-ticket", json.dumps(harness.report))
+        self.assertEqual(harness.ui.call_count, 1)
+
     def test_windows_failed_copy_uses_one_verified_click_and_safe_observation(self):
         harness, state = self.harness(copied=False)
         original = self.module.wait_for

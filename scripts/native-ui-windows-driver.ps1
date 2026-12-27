@@ -136,6 +136,9 @@ function Test-ClipboardSnapshot {
         $fixture.SetData([Windows.Forms.DataFormats]::UnicodeText, $false, $before)
         $fixture.SetData([Windows.Forms.DataFormats]::Rtf, $false, '{\rtf1 native-clipboard-sentinel}')
         [Windows.Forms.Clipboard]::SetDataObject($fixture, $true)
+        if ([NativeAcceptanceClipboard]::ReadUnicodeText() -cne $before) {
+            throw 'Native CF_UNICODETEXT reader did not reproduce the Unicode fixture.'
+        }
         $snapshot = Save-Clipboard
         [Windows.Forms.Clipboard]::SetText('temporary paste')
         Restore-Clipboard $snapshot
@@ -148,7 +151,8 @@ function Test-ClipboardSnapshot {
         [Windows.Forms.Clipboard]::SetText('temporary paste')
         Restore-Clipboard $empty
         if ([Windows.Forms.Clipboard]::ContainsText()) { throw 'The empty clipboard fixture was not restored.' }
-        [Console]::WriteLine('Windows native clipboard snapshot: UnicodeText, RTF and absence verified.')
+        if ([NativeAcceptanceClipboard]::ReadUnicodeText() -cne '') { throw 'Native CF_UNICODETEXT absence was not preserved.' }
+        [Console]::WriteLine('Windows native clipboard snapshot: UnicodeText, RTF, native UnicodeText read and absence verified.')
     } finally {
         Restore-Clipboard $saved
     }
@@ -1004,11 +1008,28 @@ function Dispatch($Request) {
             [void][NativeAcceptanceWin]::GetWindowThreadProcessId($owner, [ref]$ownerPid)
         }
         $unicode = [NativeAcceptanceWin]::IsClipboardFormatAvailable(13) # CF_UNICODETEXT
+        # Secondary diagnostics are scalar only. OLE/WinForms may report
+        # differently from a direct read of the native Unicode buffer.
+        $nativeBytes = $null; $formsBytes = $null; $bufferBytes = [uint64]0
+        $nativeText = $null; $formsText = $null; $readersMatch = $null
+        try {
+            $nativeText = [NativeAcceptanceClipboard]::ReadUnicodeText([ref]$bufferBytes)
+            $nativeBytes = [Text.Encoding]::UTF8.GetByteCount($nativeText)
+        } catch { $bufferBytes = [uint64]0 }
+        try {
+            $formsText = [Windows.Forms.Clipboard]::GetText()
+            $formsBytes = [Text.Encoding]::UTF8.GetByteCount($formsText)
+        } catch { }
+        if ($null -ne $nativeBytes -and $null -ne $formsBytes) { $readersMatch = $nativeText -ceq $formsText }
         $after = [NativeAcceptanceWin]::GetClipboardSequenceNumber()
         return @{ sequence_before = $before; sequence_after = $after
-            owner_pid = $ownerPid; unicode_text_available = $unicode }
+            owner_pid = $ownerPid; unicode_text_available = $unicode
+            native_utf8_bytes = $nativeBytes; forms_utf8_bytes = $formsBytes
+            native_buffer_bytes = $bufferBytes; readers_match = $readersMatch }
     }
-    if ($Request.op -eq 'clipboard_read') { return [Windows.Forms.Clipboard]::GetText() }
+    # Directly read the bytes the receiver's native API will consume. Never
+    # substitute the expected ticket or accept a partial/stringified result.
+    if ($Request.op -eq 'clipboard_read') { return [NativeAcceptanceClipboard]::ReadUnicodeText() }
     if ($Request.op -eq 'clipboard_write') { [Windows.Forms.Clipboard]::SetText([string]$Request.value); return $true }
     $script:targetProcess = Get-Process -Id ([int]$Request.pid)
     $script:targetProcess.Refresh()

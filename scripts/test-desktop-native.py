@@ -409,7 +409,14 @@ class Acceptance:
                     for key in fields
                 ) or type(value.get("unicode_text_available")) is not bool:
                     return None
-                return {key: value[key] for key in (*fields, "unicode_text_available")}
+                result = {key: value[key] for key in (*fields, "unicode_text_available")}
+                for key in ("native_utf8_bytes", "forms_utf8_bytes", "native_buffer_bytes"):
+                    count = value.get(key)
+                    if count is not None and type(count) is int and 0 <= count <= 1024 * 1024:
+                        result[key] = count
+                if type(value.get("readers_match")) is bool:
+                    result["readers_match"] = value["readers_match"]
+                return result
             except (RuntimeError, OSError, ValueError):
                 return None
 
@@ -442,6 +449,9 @@ class Acceptance:
                 observation["copied_status_visible"] = None
             self.report.setdefault("explicit_copy_failures", []).append(observation)
             raise
+        if sys.platform == "win32":
+            observation["clipboard_after_success"] = observe_windows_clipboard()
+            self.report.setdefault("explicit_copy_successes", []).append(observation)
         self.press(app, "sender.saveTicket", "save_ticket", role="Button")
         return ticket
 

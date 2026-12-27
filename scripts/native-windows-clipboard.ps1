@@ -2,9 +2,60 @@
 # The caller loads Windows Forms and Drawing and runs in an interactive STA.
 if (-not ('NativeAcceptanceClipboard' -as [type])) {
     Add-Type @'
+using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class NativeAcceptanceClipboard {
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool OpenClipboard(IntPtr owner);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool CloseClipboard();
+    [DllImport("user32.dll")] private static extern bool IsClipboardFormatAvailable(uint format);
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr GetClipboardData(uint format);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern UIntPtr GlobalSize(IntPtr handle);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr GlobalLock(IntPtr handle);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GlobalUnlock(IntPtr handle);
+    [DllImport("kernel32.dll")] private static extern void SetLastError(uint error);
+    private const uint UnicodeText = 13;
+    private const ulong MaxReadBytes = 1024 * 1024;
+
+    private static Exception NativeFailure(string operation) {
+        return new InvalidOperationException(operation + " failed (Win32 " + Marshal.GetLastWin32Error() + ").");
+    }
+    public static string ReadUnicodeText() {
+        ulong ignored;
+        return ReadUnicodeText(out ignored);
+    }
+    // OpenClipboard(NULL) is valid for a read-only operation. The driver
+    // neither empties the clipboard nor takes ownership of its memory.
+    public static string ReadUnicodeText(out ulong bufferBytes) {
+        bufferBytes = 0;
+        if (!OpenClipboard(IntPtr.Zero)) throw NativeFailure("OpenClipboard for read");
+        try {
+            if (!IsClipboardFormatAvailable(UnicodeText)) return String.Empty;
+            IntPtr handle = GetClipboardData(UnicodeText);
+            if (handle == IntPtr.Zero) throw NativeFailure("GetClipboardData(CF_UNICODETEXT)");
+            bufferBytes = GlobalSize(handle).ToUInt64();
+            if (bufferBytes < 2 || bufferBytes > MaxReadBytes || bufferBytes % 2 != 0)
+                throw new InvalidOperationException("Native UnicodeText clipboard buffer has an invalid size.");
+            IntPtr address = GlobalLock(handle);
+            if (address == IntPtr.Zero) throw NativeFailure("GlobalLock for read");
+            try {
+                byte[] data = new byte[(int)bufferBytes];
+                Marshal.Copy(address, data, 0, data.Length);
+                for (int end = 0; end + 1 < data.Length; end += 2) {
+                    if (data[end] == 0 && data[end + 1] == 0)
+                        return new UnicodeEncoding(false, false, true).GetString(data, 0, end);
+                }
+                throw new InvalidOperationException("Native UnicodeText has no terminating NUL.");
+            } finally {
+                SetLastError(0);
+                if (!GlobalUnlock(handle) && Marshal.GetLastWin32Error() != 0)
+                    throw NativeFailure("GlobalUnlock after read");
+            }
+        } finally {
+            if (!CloseClipboard()) throw NativeFailure("CloseClipboard after read");
+        }
+    }
 }
 '@
 }
