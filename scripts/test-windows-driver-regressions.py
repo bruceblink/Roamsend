@@ -188,6 +188,30 @@ class TicketCopyRegression(unittest.TestCase):
         self.assertEqual(state["copy_reads"], 2)
         self.assertEqual(harness.ui.call_count, 1)
 
+    def test_windows_open_contention_records_actual_holder_and_keeps_exact_read(self):
+        harness, state = self.harness()
+        request = harness.driver.request.side_effect
+        injected = False
+
+        def transient(operation):
+            nonlocal injected
+            if operation["op"] == "clipboard_read" and state["pressed"] and not injected:
+                injected = True
+                raise RuntimeError("OpenClipboard for read failed (Win32 5; open_hwnd=123; open_pid=456; sequence=8).")
+            return request(operation)
+
+        harness.driver.request.side_effect = transient
+        with patch.object(self.module.sys, "platform", "win32"):
+            self.assertEqual(self.module.Acceptance.start_sender(harness), "test-ticket")
+        observation = harness.report["explicit_copy_successes"][0]
+        self.assertEqual(observation["native_open_failures"], 1)
+        self.assertEqual(observation["last_native_open_failure"], {
+            "code": 5, "open_hwnd": 123, "open_pid": 456, "sequence": 8})
+        self.assertTrue(observation["clipboard_matches"])
+        self.assertGreaterEqual(observation["poll_elapsed_ms"], 0)
+        self.assertEqual(harness.ui.call_count, 1)
+        self.assertNotIn("test-ticket", json.dumps(harness.report))
+
     def test_windows_metadata_does_not_replace_exact_native_read(self):
         harness, _ = self.harness(copied=False)
         request = harness.driver.request.side_effect

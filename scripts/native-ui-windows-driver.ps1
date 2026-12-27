@@ -13,7 +13,11 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
 public static class NativeAcceptanceWin {
+    public static Task<string> ReadDriverLineAsync() {
+        return Task.Run<string>(new Func<string>(Console.ReadLine));
+    }
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
@@ -1267,10 +1271,23 @@ function Dispatch($Request) {
     }
 }
 
+# Clipboard.SetText owns a real OLE window on this STA. A blocking ReadLine
+# prevents it from servicing WM_DESTROYCLIPBOARD when the sender takes over.
+# Keep only stdin I/O on a background task; UIA and clipboard stay on this STA.
+function Read-DriverLine {
+    $read = [NativeAcceptanceWin]::ReadDriverLineAsync()
+    while (-not $read.IsCompleted) {
+        [Windows.Forms.Application]::DoEvents()
+        [Threading.Thread]::Sleep(5)
+    }
+    [Windows.Forms.Application]::DoEvents()
+    return $read.GetAwaiter().GetResult()
+}
+
 try {
     $script:displayEvidence.installed_font_families = @(Installed-FontEvidence)
     Write-DisplayEvidence
-    while ($null -ne ($line = [Console]::ReadLine())) {
+    while ($null -ne ($line = Read-DriverLine)) {
         try {
             $request = $line | ConvertFrom-Json
             $value = Dispatch $request

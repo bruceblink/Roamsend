@@ -8,6 +8,8 @@ using System.Text;
 public static class NativeAcceptanceClipboard {
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll", SetLastError = true)] private static extern bool OpenClipboard(IntPtr owner);
+    [DllImport("user32.dll")] private static extern IntPtr GetOpenClipboardWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool CloseClipboard();
     [DllImport("user32.dll")] private static extern bool IsClipboardFormatAvailable(uint format);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr GetClipboardData(uint format);
@@ -29,7 +31,16 @@ public static class NativeAcceptanceClipboard {
     // neither empties the clipboard nor takes ownership of its memory.
     public static string ReadUnicodeText(out ulong bufferBytes) {
         bufferBytes = 0;
-        if (!OpenClipboard(IntPtr.Zero)) throw NativeFailure("OpenClipboard for read");
+        if (!OpenClipboard(IntPtr.Zero)) {
+            int error = Marshal.GetLastWin32Error();
+            IntPtr holder = GetOpenClipboardWindow();
+            uint pid = 0;
+            if (holder != IntPtr.Zero) GetWindowThreadProcessId(holder, out pid);
+            // A NULL holder is inconclusive: the opener may have used NULL HWND.
+            throw new InvalidOperationException("OpenClipboard for read failed (Win32 " + error
+                + "; open_hwnd=" + unchecked((ulong)holder.ToInt64()) + "; open_pid=" + pid
+                + "; sequence=" + GetClipboardSequenceNumber() + ").");
+        }
         try {
             if (!IsClipboardFormatAvailable(UnicodeText)) return String.Empty;
             IntPtr handle = GetClipboardData(UnicodeText);

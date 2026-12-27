@@ -429,8 +429,23 @@ class Acceptance:
                 self.press(app, "sender.copyToClipboard", "copy_ticket", role="Button")
             observation["action_returned"] = True
 
+            poll_started = time.monotonic()
+
             def copied():
-                value = self.driver.request({"op": "clipboard_read"})
+                try:
+                    value = self.driver.request({"op": "clipboard_read"})
+                except (RuntimeError, OSError, ValueError) as error:
+                    if sys.platform == "win32":
+                        match = re.search(r"OpenClipboard for read failed \(Win32 (\d+); open_hwnd=(\d+); open_pid=(\d+); sequence=(\d+)\)", str(error))
+                        if match:
+                            code, hwnd, pid, sequence = map(int, match.groups())
+                            if all(0 <= v <= 0xffffffff for v in (code, pid, sequence)) and 0 <= hwnd <= 0xffffffffffffffff:
+                                observation["native_open_failures"] = observation.get("native_open_failures", 0) + 1
+                                observation["last_native_open_failure"] = {"code": code, "open_hwnd": hwnd,
+                                    "open_pid": pid, "sequence": sequence}
+                    raise
+                finally:
+                    observation["poll_elapsed_ms"] = int((time.monotonic() - poll_started) * 1000)
                 observation.update(clipboard_matches=value == ticket,
                                    clipboard_marker_retained=value == copy_marker,
                                    clipboard_utf8_bytes=len(value.encode("utf-8")))
