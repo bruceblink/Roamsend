@@ -311,8 +311,14 @@ impl AlterSendmeApp {
     }
 
     pub(crate) fn copy_ticket(&mut self, cx: &mut Context<Self>) {
+        // Record the handler boundary, never the bearer ticket itself.
+        tracing::info!(
+            ticket_present = self.ticket.is_some(),
+            "explicit ticket copy requested"
+        );
         if let Some(ticket) = self.ticket.clone() {
             cx.write_to_clipboard(ticket.into());
+            tracing::info!("explicit ticket copy clipboard write returned");
             self.status = self.text("sender.ticketCopied");
             cx.notify();
         }
