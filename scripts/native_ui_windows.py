@@ -11,7 +11,7 @@ class WindowsDriver:
     evidence_metadata = {
         "accessibility": "Windows UI Automation; real native window and modal handles",
         "input": "set_text requires native focus and exact ValuePattern/TextPattern readback; attempt_text only dispatches a bounded real edit and delegates result verification to the case",
-        "clipboard": "Edit operations freeze the original native data before mutation and verify UnicodeText content or absence and original native format presence; other format content is not independently compared",
+        "clipboard": "Ticket readback uses native Win32 CF_UNICODETEXT; edit operations freeze the original native data before mutation and verify UnicodeText content or absence and original native format presence; other format content is not independently compared",
         "empty_edit": "Read-only ValuePattern/TextPattern inspection; input Undo and clipboard-copy restoration are not exercised by this inspection",
     }
 
