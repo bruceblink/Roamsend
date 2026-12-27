@@ -658,6 +658,19 @@ class Acceptance:
         self.capture(self.receiver, "retry-received-complete")
         return {"observed_progress_before_stop": observed, "retry_action": "Native Try again", **result}
 
+    def history_confirmation_ready(self, app: Instance) -> bool:
+        # A confirmation can exist in the native tree before its button is
+        # enabled. Observe both exact controls instead of selecting a same-name
+        # button by occurrence; never repeat a destructive click.
+        for key, identifier in (("workspace.keepHistory", "keep-history"),
+                                ("history.clear", "clear_history")):
+            item = self.find(app, key, identifier, scroll=True, role="Button", exact_id=True)
+            if (not item or item.get("id") != identifier or item.get("role") != "Button"
+                    or item.get("name") != self.text(app, key)
+                    or item.get("enabled") is not True or item.get("offscreen") is not False):
+                return False
+        return True
+
     def history(self) -> dict:
         app = self.receiver
         path = app.profile / "data" / "history.json"
@@ -680,14 +693,18 @@ class Acceptance:
         if not item or item.get("id") != "history-details" or item.get("name") != label or item.get("role") != "Button":
             raise AssertionError("The restarted history UI did not restore the exact received item")
         self.capture(app, "history-after-restart")
-        self.press(app, "history.clear", "clear-history-confirm", role="Button")
-        wait_for("the visible history clear confirmation", lambda: self.find(app, "workspace.keepHistory", "keep-history", scroll=True, role="Button"))
+        self.press(app, "", "clear-history-confirm", role="Button", exact_id=True)
+        wait_for("the enabled history clear confirmation", lambda: self.history_confirmation_ready(app))
         self.capture(app, "history-clear-confirmation")
-        self.press(app, "workspace.keepHistory", "keep-history", role="Button")
+        self.press(app, "", "keep-history", role="Button", exact_id=True)
+        wait_for("dismissed history clear confirmation", lambda: all(
+            self.find(app, identifier=identifier, role="Button", exact_id=True) is None
+            for identifier in ("keep-history", "clear_history")))
         if json_file(path) != entries:
             raise AssertionError("Cancelling the clear-history confirmation deleted persisted history")
-        self.press(app, "history.clear", "clear-history-confirm", role="Button")
-        self.press(app, "history.clear", "clear_history", role="Button", occurrence=-1)
+        self.press(app, "", "clear-history-confirm", role="Button", exact_id=True)
+        wait_for("the reopened enabled history clear confirmation", lambda: self.history_confirmation_ready(app))
+        self.press(app, "", "clear_history", role="Button", exact_id=True)
         wait_for("the empty persisted history", lambda: json_file(path) == [])
         if not self.find(app, "history.empty", scroll=True):
             raise AssertionError("The native history page did not show its empty state")
