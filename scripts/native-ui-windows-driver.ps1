@@ -827,7 +827,7 @@ function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOp
     }
 }
 
-function Chunk-Expansion($Match) {
+function Preference-Expansion($Match) {
     $found = @()
     foreach ($root in (Roots)) {
         if ($null -eq $root) { continue }
@@ -1186,26 +1186,26 @@ function Dispatch($Request) {
         }
         'select' {
             $Request.match | Add-Member -NotePropertyName control -NotePropertyValue choice -Force
-            if ($Request.match.id -eq 'set_chunk') {
-                # The pinned NSH combobox handles a real press by toggling
-                # its popup. ExpandCollapse returned without opening it in CI.
-                # UIA reports an empty AutomationId for this control; require
-                # the exact unique localized ComboBox and verified hit instead.
+            $verifiedPreferencePopup = $Request.match.id -in @('set_retry', 'set_chunk')
+            if ($verifiedPreferencePopup) {
+                # Retry exposed no visible option after UIA activation; chunk
+                # previously had the same symptom. Both use the same NSH
+                # trigger, so reuse the verified unique ComboBox hit.
                 Ensure-InteractiveClient
                 $null = Positioned-Choice $Request.match
-                $expansion = Chunk-Expansion $Request.match
+                $expansion = Preference-Expansion $Request.match
                 if ($expansion -eq 'Collapsed') {
                     Click-VerifiedButton $Request.match '' $false $true
                 } elseif ($expansion -ne 'Expanded') {
-                    throw 'The native chunk combobox expansion state could not be verified.'
+                    throw 'The native preference combobox expansion state could not be verified.'
                 }
                 $deadline = [DateTime]::UtcNow.AddSeconds(3)
                 do {
-                    $expansion = Chunk-Expansion $Request.match
+                    $expansion = Preference-Expansion $Request.match
                     if ($expansion -eq 'Expanded') { break }
                     Start-Sleep -Milliseconds 40
                 } while ([DateTime]::UtcNow -lt $deadline)
-                if ($expansion -ne 'Expanded') { throw 'The native chunk combobox did not expand after its verified press.' }
+                if ($expansion -ne 'Expanded') { throw 'The native preference combobox did not expand after its verified press.' }
             } else {
                 Activate (Positioned-Choice $Request.match)
             }
@@ -1223,7 +1223,7 @@ function Dispatch($Request) {
             $option = $null
             $deadline = [DateTime]::UtcNow.AddSeconds(5)
             while ([DateTime]::UtcNow -lt $deadline) {
-                $optionMatch = if ($Request.match.id -eq 'set_chunk') {
+                $optionMatch = if ($verifiedPreferencePopup) {
                     [pscustomobject]@{ name = [string]$Request.value; role = 'ListItem' }
                 } else {
                     [pscustomobject]@{ name = [string]$Request.value; control = 'option' }
@@ -1233,7 +1233,7 @@ function Dispatch($Request) {
                 Start-Sleep -Milliseconds 50
             }
             if ($null -eq $option) { throw "The native popup did not expose the requested visible option: $($Request.value)" }
-            if ($Request.match.id -eq 'set_chunk') {
+            if ($verifiedPreferencePopup) {
                 $item = [pscustomobject]@{name = [string]$Request.value; role = 'ListItem'}
                 Click-VerifiedButton $item '' $true
                 $deadline = [DateTime]::UtcNow.AddSeconds(3)
@@ -1241,10 +1241,10 @@ function Dispatch($Request) {
                     # Do not allow another mutation while this popup remains
                     # open. All actual persisted values are checked by the case.
                     $live = Find-Visible $item
-                    if ($null -eq $live -and (Chunk-Expansion $Request.match) -eq 'Collapsed') { return $true }
+                    if ($null -eq $live -and (Preference-Expansion $Request.match) -eq 'Collapsed') { return $true }
                     Start-Sleep -Milliseconds 40
                 } while ([DateTime]::UtcNow -lt $deadline)
-                throw 'The native chunk option did not dismiss its popup after the verified click.'
+                throw 'The native preference option did not dismiss its popup after the verified click.'
             }
             Activate $option; return $true
         }
