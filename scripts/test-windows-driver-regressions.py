@@ -274,17 +274,25 @@ class SettingsDisclosureRegression(unittest.TestCase):
         sys.modules[spec.name] = cls.module
         spec.loader.exec_module(cls.module)
 
-    def harness(self, *, expanded=False, click_expands=True, target_reachable=True):
+    def harness(self, *, expanded=False, click_expands=True, target_reachable=True,
+                unnamed_choice=False, wrong_role=False):
         harness = Mock()
         harness.report = {}
         state = {"expanded": expanded}
         app = object()
+        harness.text.side_effect = lambda _app, key: "Retry limit" if key == "preferences.retry" else key
 
         def find(_app, key="", identifier="", *, scroll=False, include_offscreen=False, **extra):
             if identifier == "settings-more":
                 return {"id": identifier, "offscreen": False, "enabled": True, "name": "private-not-evidence"}
             if identifier == "set_retry" and state["expanded"]:
-                return {"id": identifier, "offscreen": not scroll,
+                if unnamed_choice:
+                    if key != "preferences.retry" or extra.get("role") != "ComboBox" or extra.get("control") != "choice":
+                        return None
+                    item = {"id": "", "name": "Retry limit", "role": "Text" if wrong_role else "ComboBox"}
+                else:
+                    item = {"id": identifier}
+                return {**item, "offscreen": not scroll,
                         "bounds": {"x": 1, "y": 900, "width": 40, "height": 30, "name": "private-not-evidence"}} if include_offscreen or scroll else None
             if identifier == "upload-rate" and state["expanded"] and target_reachable:
                 return {"id": identifier, "offscreen": not scroll, "name": "private-not-evidence"} if include_offscreen or scroll else None
@@ -310,6 +318,23 @@ class SettingsDisclosureRegression(unittest.TestCase):
         self.assertTrue(any(call.kwargs.get("scroll") is True and call.kwargs["identifier"] == "set_retry"
                             for call in h.find.call_args_list))
         self.assertNotIn("private-not-evidence", json.dumps(records))
+
+    def test_named_combobox_without_automation_id_is_reachable(self):
+        h, app = self.harness(unnamed_choice=True)
+        self.module.Acceptance.reveal_windows_settings(h, app, "set_retry", "advanced")
+        h.ui.assert_called_once()
+        self.assertTrue(h.report["windows_settings_disclosures"][-1]["controls"]["set_retry"])
+        self.assertNotIn("Retry limit", json.dumps(h.report))
+
+    def test_named_text_is_not_a_combobox(self):
+        h, app = self.harness(unnamed_choice=True, wrong_role=True)
+        def single_probe(description, operation, timeout):
+            self.assertFalse(operation())
+            raise AssertionError("bounded wait")
+        with patch.object(self.module, "wait_for", single_probe):
+            with self.assertRaisesRegex(AssertionError, "not reachable"):
+                self.module.Acceptance.reveal_windows_settings(h, app, "set_retry", "advanced")
+        h.ui.assert_called_once()
 
     def test_offscreen_child_proves_expansion_without_toggling(self):
         h, app = self.harness(expanded=True)
