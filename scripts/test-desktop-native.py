@@ -180,15 +180,41 @@ class Acceptance:
     def reveal_windows_settings(self, app: Instance, identifier: str, toggle_key: str) -> None:
         """Observe a real expanded settings tree before attempting a visible control."""
         toggle_id, witness_id = "settings-more", "set_retry"
-        if self.find(app, identifier=identifier):
+        # The real Windows UIA provider exposes NSH Select as a named
+        # ComboBox with an empty AutomationId (e.g. Theme and Select language).
+        # Require the exact localized name and the choice pattern in this case;
+        # do not confuse the adjacent label Text with the interactive control.
+        choice_keys = {
+            "set_retry": "preferences.retry",
+            "set_chunk": "preferences.chunk",
+            "set_max_receivers": "preferences.maxReceivers",
+            "set_session_lifetime": "preferences.sessionLifetime",
+            "set_cache_ttl": "preferences.cacheRetention",
+        }
+
+        def lookup(control_id, *, scroll=False, include_offscreen=False):
+            key = choice_keys.get(control_id, "")
+            extra = {"control": "choice", "role": "ComboBox"} if key else {}
+            item = self.find(app, key, identifier=control_id, scroll=scroll,
+                             include_offscreen=include_offscreen, **extra)
+            if not item:
+                return None
+            if item.get("id") == control_id:
+                return item
+            if (key and not item.get("id") and item.get("role") == "ComboBox"
+                    and item.get("name") == self.text(app, key)):
+                return item
+            return None
+
+        if lookup(identifier):
             return
         records = self.report.setdefault("windows_settings_disclosures", [])
 
         def observe(phase):
             points = {}
             for control_id in dict.fromkeys((toggle_id, witness_id, identifier)):
-                item = self.find(app, identifier=control_id, include_offscreen=True)
-                if not item or item.get("id") != control_id:
+                item = lookup(control_id, include_offscreen=True)
+                if not item:
                     points[control_id] = None
                     continue
                 # No names, text, editable values, or arbitrary driver payloads.
@@ -210,7 +236,7 @@ class Acceptance:
                     or (points.get(toggle_id) or {}).get("selected") is True)
 
         if not expanded(before):
-            if self.find(app, identifier=identifier, scroll=True):
+            if lookup(identifier, scroll=True):
                 return
             toggle = self.find(app, identifier=toggle_id, scroll=True, role="Button")
             if not toggle:
@@ -227,7 +253,7 @@ class Acceptance:
                     # Some providers omit offscreen children. The existing
                     # bounded visible scroll below is the final admission check.
                     pass
-        visible = self.find(app, identifier=identifier, scroll=True)
+        visible = lookup(identifier, scroll=True)
         observe("after_scroll")
         if not visible:
             raise AssertionError(f"The expanded {identifier} native control is not reachable")
