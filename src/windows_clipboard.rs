@@ -1,6 +1,6 @@
 //! Write a Unicode ticket through a verified, live window on its own UI thread.
 
-use std::{io, num::NonZeroIsize, ptr};
+use std::{io, num::NonZeroIsize, ptr, time::Instant};
 use windows_sys::Win32::{
     Foundation::{GetLastError, GlobalFree, HGLOBAL, HWND, SetLastError},
     System::{
@@ -24,11 +24,23 @@ impl Drop for GlobalMemory {
     }
 }
 
-struct ClipboardGuard;
+struct ClipboardGuard(bool);
+impl ClipboardGuard {
+    fn close(mut self) -> io::Result<()> {
+        // SAFETY: the current UI thread owns this open clipboard.
+        if unsafe { CloseClipboard() } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        self.0 = false;
+        Ok(())
+    }
+}
 impl Drop for ClipboardGuard {
     fn drop(&mut self) {
         // SAFETY: this guard is created only after OpenClipboard succeeded.
-        unsafe { CloseClipboard() };
+        if self.0 && unsafe { CloseClipboard() } == 0 {
+            tracing::warn!(error = %io::Error::last_os_error(), "clipboard cleanup failed");
+        }
     }
 }
 
@@ -72,18 +84,38 @@ pub(super) fn write_text(owner: NonZeroIsize, text: &str) -> io::Result<()> {
         if GlobalUnlock(memory.0) == 0 && GetLastError() != 0 {
             return Err(io::Error::last_os_error());
         }
-        if OpenClipboard(hwnd) == 0 {
-            return Err(io::Error::last_os_error());
-        }
     }
-    let _clipboard = ClipboardGuard;
-    // SAFETY: the verified non-null owner opened the clipboard. The global
-    // block is unlocked and still ours until a successful transfer.
-    unsafe {
-        if EmptyClipboard() == 0 || SetClipboardData(CF_UNICODETEXT, memory.0).is_null() {
-            return Err(io::Error::last_os_error());
-        }
+    let opened = Instant::now();
+    // SAFETY: owner was validated as our live window on the current UI thread.
+    if unsafe { OpenClipboard(hwnd) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let open_ms = opened.elapsed().as_millis();
+    let clipboard = ClipboardGuard(true);
+    // EmptyClipboard notifies the previous owner before our write. A stalled
+    // owner message loop can delay this operation, with the clipboard open.
+    let emptied = Instant::now();
+    // SAFETY: the verified non-null owner opened the clipboard.
+    if unsafe { EmptyClipboard() } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let empty_ms = emptied.elapsed().as_millis();
+    let set = Instant::now();
+    // SAFETY: the block is unlocked and still ours until a successful transfer.
+    if unsafe { SetClipboardData(CF_UNICODETEXT, memory.0) }.is_null() {
+        return Err(io::Error::last_os_error());
     }
     memory.0 = ptr::null_mut();
-    Ok(())
+    let set_ms = set.elapsed().as_millis();
+    let closed = Instant::now();
+    let result = clipboard.close();
+    tracing::info!(
+        open_ms,
+        empty_ms,
+        set_ms,
+        close_ms = closed.elapsed().as_millis(),
+        close_ok = result.is_ok(),
+        "ticket clipboard native write stages"
+    );
+    result
 }
