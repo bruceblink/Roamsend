@@ -266,6 +266,76 @@ class TicketCopyRegression(unittest.TestCase):
         self.assertNotIn("test-ticket", json.dumps(harness.report))
 
 
+class SettingsDisclosureRegression(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("settings_acceptance", Path(__file__).with_name("test-desktop-native.py"))
+        cls.module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cls.module
+        spec.loader.exec_module(cls.module)
+
+    def harness(self, *, expanded=False, click_expands=True, target_reachable=True):
+        harness = Mock()
+        harness.report = {}
+        state = {"expanded": expanded}
+        app = object()
+
+        def find(_app, key="", identifier="", *, scroll=False, include_offscreen=False, **extra):
+            if identifier == "settings-more":
+                return {"id": identifier, "offscreen": False, "enabled": True, "name": "private-not-evidence"}
+            if identifier == "set_retry" and state["expanded"]:
+                return {"id": identifier, "offscreen": not scroll,
+                        "bounds": {"x": 1, "y": 900, "width": 40, "height": 30, "name": "private-not-evidence"}} if include_offscreen or scroll else None
+            if identifier == "upload-rate" and state["expanded"] and target_reachable:
+                return {"id": identifier, "offscreen": not scroll, "name": "private-not-evidence"} if include_offscreen or scroll else None
+            return None
+
+        def ui(_app, op, **extra):
+            self.assertEqual(op, "click_button")
+            if click_expands:
+                state["expanded"] = True
+
+        harness.find.side_effect = find
+        harness.ui.side_effect = ui
+        return harness, app
+
+    def test_collapsed_settings_use_one_verified_click_and_real_visible_lookup(self):
+        h, app = self.harness()
+        self.module.Acceptance.reveal_windows_settings(h, app, "set_retry", "advanced")
+        h.ui.assert_called_once_with(app, "click_button", match=h.match.return_value)
+        h.press.assert_not_called()
+        records = h.report["windows_settings_disclosures"]
+        self.assertEqual(records[0]["controls"]["set_retry"], None)
+        self.assertTrue(records[-1]["controls"]["set_retry"]["offscreen"])
+        self.assertTrue(any(call.kwargs.get("scroll") is True and call.kwargs["identifier"] == "set_retry"
+                            for call in h.find.call_args_list))
+        self.assertNotIn("private-not-evidence", json.dumps(records))
+
+    def test_offscreen_child_proves_expansion_without_toggling(self):
+        h, app = self.harness(expanded=True)
+        self.module.Acceptance.reveal_windows_settings(h, app, "upload-rate", "advanced")
+        h.ui.assert_not_called()
+        h.press.assert_not_called()
+
+    def test_failed_click_cannot_pass_or_be_repeated(self):
+        h, app = self.harness(click_expands=False)
+        def single_probe(description, operation, timeout):
+            self.assertFalse(operation())
+            raise AssertionError("bounded wait")
+        with patch.object(self.module, "wait_for", single_probe):
+            with self.assertRaisesRegex(AssertionError, "not reachable"):
+                self.module.Acceptance.reveal_windows_settings(h, app, "set_retry", "advanced")
+        h.ui.assert_called_once()
+        h.press.assert_not_called()
+        self.assertIsNone(h.report["windows_settings_disclosures"][-1]["controls"]["set_retry"])
+
+    def test_existing_expansion_does_not_pass_an_unreachable_target(self):
+        h, app = self.harness(expanded=True, target_reachable=False)
+        with self.assertRaisesRegex(AssertionError, "not reachable"):
+            self.module.Acceptance.reveal_windows_settings(h, app, "upload-rate", "advanced")
+        h.ui.assert_not_called()
+
+
 class HistoryNameRegression(unittest.TestCase):
     def test_full_localized_row_name_uses_completed_receiver_and_timestamp(self):
         name = "中文-long-" * 15 + ".bin"

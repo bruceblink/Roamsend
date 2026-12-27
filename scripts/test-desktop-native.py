@@ -151,6 +151,9 @@ class Acceptance:
         self.ui(app, "activate", match=self.match(app, key, identifier, **extra))
 
     def reveal(self, app: Instance, key: str, identifier: str, toggle_key: str, toggle_id: str) -> None:
+        if sys.platform == "win32" and toggle_id == "settings-more":
+            self.reveal_windows_settings(app, identifier, toggle_key)
+            return
         # AT-SPI can omit offscreen children altogether. The NSH disclosure
         # button publishes its selected state; query that state before toggling.
         # On UIA the selected property may be unavailable, so retain the
@@ -172,6 +175,61 @@ class Acceptance:
                 lambda: (self.find(app, toggle_key, toggle_id, scroll=False, role="Button") or {}).get("selected") is True,
             )
         if not self.find(app, key, identifier, scroll=True):
+            raise AssertionError(f"The expanded {identifier} native control is not reachable")
+
+    def reveal_windows_settings(self, app: Instance, identifier: str, toggle_key: str) -> None:
+        """Observe a real expanded settings tree before attempting a visible control."""
+        toggle_id, witness_id = "settings-more", "set_retry"
+        if self.find(app, identifier=identifier):
+            return
+        records = self.report.setdefault("windows_settings_disclosures", [])
+
+        def observe(phase):
+            points = {}
+            for control_id in dict.fromkeys((toggle_id, witness_id, identifier)):
+                item = self.find(app, identifier=control_id, include_offscreen=True)
+                if not item or item.get("id") != control_id:
+                    points[control_id] = None
+                    continue
+                # No names, text, editable values, or arbitrary driver payloads.
+                point = {key: item[key] for key in ("selected", "offscreen", "enabled")
+                         if type(item.get(key)) is bool}
+                bounds = item.get("bounds")
+                if isinstance(bounds, dict):
+                    point["bounds"] = {key: bounds[key] for key in ("x", "y", "width", "height")
+                                       if type(bounds.get(key)) in (int, float)}
+                points[control_id] = point
+            records.append({"target": identifier, "phase": phase, "controls": points})
+            return points
+
+        before = observe("before")
+        # An offscreen exact child proves the panel is already expanded. Never
+        # toggle merely because a visible lookup omitted that child.
+        def expanded(points):
+            return (points.get(identifier) is not None or points.get(witness_id) is not None
+                    or (points.get(toggle_id) or {}).get("selected") is True)
+
+        if not expanded(before):
+            if self.find(app, identifier=identifier, scroll=True):
+                return
+            toggle = self.find(app, identifier=toggle_id, scroll=True, role="Button")
+            if not toggle:
+                raise AssertionError(f"The {toggle_id} native disclosure is not reachable")
+            if not expanded(observe("before_click")):
+                # UIA Invoke returned in the failed real run but the screenshot
+                # and live tree still showed collapsed settings. Use exactly one
+                # verified foreground pointer click, not another Invoke.
+                self.ui(app, "click_button", match=self.match(app, toggle_key, toggle_id, role="Button"))
+                try:
+                    wait_for("the expanded settings tree",
+                             lambda: expanded(observe("after_click")), timeout=3)
+                except AssertionError:
+                    # Some providers omit offscreen children. The existing
+                    # bounded visible scroll below is the final admission check.
+                    pass
+        visible = self.find(app, identifier=identifier, scroll=True)
+        observe("after_scroll")
+        if not visible:
             raise AssertionError(f"The expanded {identifier} native control is not reachable")
 
     def value(self, app: Instance, key: str, identifier: str) -> str:
