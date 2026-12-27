@@ -19,7 +19,8 @@ permissions:
 jobs:
   macos-native:
     name: Rune R0 (macOS native and headless)
-    runs-on: macos-26
+    # Equivalent standard hosted ARM64 image; reject future alias drift.
+    runs-on: macos-latest
     timeout-minutes: 45
     defaults:
       run:
@@ -30,6 +31,13 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v4
+      - name: Verify macOS 26 ARM64 runner
+        run: |
+          set -euo pipefail
+          os_version="$(sw_vers -productVersion)"
+          architecture="$(uname -m)"
+          printf 'macOS %s; architecture %s\n' "$os_version" "$architecture"
+          [[ "$os_version" == 26.* && "$architecture" == arm64 ]]
       - name: Install pinned toolchain
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Record clean checkout and platform provenance
