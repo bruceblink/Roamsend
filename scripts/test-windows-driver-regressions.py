@@ -361,6 +361,34 @@ class SettingsDisclosureRegression(unittest.TestCase):
         h.ui.assert_not_called()
 
 
+class HistoryConfirmationRegression(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("history_acceptance", Path(__file__).with_name("test-desktop-native.py"))
+        cls.module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cls.module
+        spec.loader.exec_module(cls.module)
+
+    def test_confirmation_requires_enabled_exact_native_controls(self):
+        app = object()
+        harness = Mock()
+        harness.text.side_effect = lambda _app, key: key
+        keep = {"id": "keep-history", "role": "Button", "name": "workspace.keepHistory",
+                "enabled": True, "offscreen": False}
+        clear = {"id": "clear_history", "role": "Button", "name": "history.clear",
+                 "enabled": True, "offscreen": False}
+        for candidate in (None, {**clear, "enabled": False}, {**clear, "offscreen": True},
+                          {**clear, "id": "clear-history-confirm"}, {**clear, "role": "Text"},
+                          {**clear, "name": "wrong"}):
+            with self.subTest(candidate=candidate):
+                harness.find.side_effect = [keep, candidate]
+                self.assertFalse(self.module.Acceptance.history_confirmation_ready(harness, app))
+        harness.find.side_effect = [keep, clear]
+        self.assertTrue(self.module.Acceptance.history_confirmation_ready(harness, app))
+        self.assertTrue(all(call.kwargs["exact_id"] is True for call in harness.find.call_args_list))
+        harness.press.assert_not_called()
+
+
 class HistoryNameRegression(unittest.TestCase):
     def test_full_localized_row_name_uses_completed_receiver_and_timestamp(self):
         name = "中文-long-" * 15 + ".bin"
