@@ -41,6 +41,8 @@ use recovery::{ManifestSummary, RecoverySnapshot};
 )]
 #[path = "app_actions.rs"]
 mod app_actions;
+#[path = "app_clipboard.rs"]
+mod app_clipboard;
 #[expect(
     dead_code,
     reason = "Legacy diagnostics remain available during NSH migration."
@@ -86,6 +88,8 @@ pub struct AlterSendmeApp {
     selected_path: Option<PathBuf>,
     selected_is_dir: bool,
     ticket: Option<String>,
+    #[cfg(windows)]
+    clipboard_owner: Option<std::num::NonZeroIsize>,
     ticket_input: String,
     ticket_selection: Range<usize>,
     save_path: PathBuf,
@@ -160,6 +164,8 @@ impl AlterSendmeApp {
             selected_path: None,
             selected_is_dir: false,
             ticket: None,
+            #[cfg(windows)]
+            clipboard_owner: app_clipboard::window_owner(window),
             ticket_input: String::new(),
             ticket_selection: 0..0,
             save_path,
