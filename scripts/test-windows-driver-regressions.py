@@ -106,6 +106,12 @@ class TicketCopyRegression(unittest.TestCase):
             if operation["op"] == "clipboard_write":
                 state["text"] = operation["value"]
                 return True
+            if operation["op"] == "clipboard_observe":
+                # A fake extra value proves the evidence uses an allowlist.
+                sequence = 5 if state["pressed"] else 4
+                return {"sequence_before": sequence, "sequence_after": sequence,
+                        "owner_pid": 100 if state["pressed"] else 200,
+                        "unicode_text_available": True, "unexpected_text": ticket}
             if operation["op"] == "clipboard_read":
                 if state["pressed"]:
                     state["copy_reads"] += 1
@@ -172,6 +178,13 @@ class TicketCopyRegression(unittest.TestCase):
         self.assertTrue(observation["action_returned"])
         self.assertTrue(observation["clipboard_marker_retained"])
         self.assertFalse(observation["clipboard_matches"])
+        self.assertEqual(observation["clipboard_before"], {
+            "sequence_before": 4, "sequence_after": 4,
+            "owner_pid": 200, "unicode_text_available": True})
+        self.assertEqual(observation["clipboard_after_failure"], {
+            "sequence_before": 5, "sequence_after": 5,
+            "owner_pid": 100, "unicode_text_available": True})
+        self.assertNotIn("unexpected_text", json.dumps(harness.report))
         self.assertNotIn("test-ticket", json.dumps(harness.report))
 
 

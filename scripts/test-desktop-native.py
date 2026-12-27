@@ -397,6 +397,24 @@ class Acceptance:
         # once; retain the exact clipboard comparison and original deadline.
         mechanism = "verified-pointer" if sys.platform == "win32" else "accessibility-action"
         observation = {"mechanism": mechanism, "action_returned": False, "clipboard_matches": False}
+
+        def observe_windows_clipboard():
+            # Observation cannot count as success or obtain/store clipboard
+            # text. Keep only a fixed metadata schema and tolerate failure.
+            try:
+                value = self.driver.request({"op": "clipboard_observe"})
+                fields = ("sequence_before", "sequence_after", "owner_pid")
+                if not isinstance(value, dict) or any(
+                    type(value.get(key)) is not int or not 0 <= value[key] <= 0xffffffff
+                    for key in fields
+                ) or type(value.get("unicode_text_available")) is not bool:
+                    return None
+                return {key: value[key] for key in (*fields, "unicode_text_available")}
+            except (RuntimeError, OSError, ValueError):
+                return None
+
+        if sys.platform == "win32":
+            observation["clipboard_before"] = observe_windows_clipboard()
         try:
             if sys.platform == "win32":
                 self.ui(app, "click_button", match=self.match(app, "sender.copyToClipboard", "copy_ticket", role="Button"))
@@ -413,6 +431,8 @@ class Acceptance:
 
             wait_for("explicit copy of the actual native sender ticket", copied, timeout=5)
         except Exception:
+            if sys.platform == "win32":
+                observation["clipboard_after_failure"] = observe_windows_clipboard()
             # The application status is supplementary evidence, not a proof
             # of clipboard success. Never record the ticket or clipboard text.
             try:

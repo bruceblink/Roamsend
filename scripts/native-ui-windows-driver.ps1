@@ -35,6 +35,9 @@ public static class NativeAcceptanceWin {
     private delegate bool EnumWindowCallback(IntPtr h, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowCallback callback, IntPtr data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder name, int capacity);
+    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] public static extern IntPtr GetClipboardOwner();
+    [DllImport("user32.dll")] public static extern bool IsClipboardFormatAvailable(uint format);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p);
@@ -991,6 +994,20 @@ function Capture([string]$Path) {
 }
 
 function Dispatch($Request) {
+    if ($Request.op -eq 'clipboard_observe') {
+        # Observe only metadata, never clipboard contents. A sequence change
+        # across the sample marks it as unstable rather than a coherent state.
+        $before = [NativeAcceptanceWin]::GetClipboardSequenceNumber()
+        $owner = [NativeAcceptanceWin]::GetClipboardOwner()
+        $ownerPid = [uint32]0
+        if ($owner -ne [IntPtr]::Zero) {
+            [void][NativeAcceptanceWin]::GetWindowThreadProcessId($owner, [ref]$ownerPid)
+        }
+        $unicode = [NativeAcceptanceWin]::IsClipboardFormatAvailable(13) # CF_UNICODETEXT
+        $after = [NativeAcceptanceWin]::GetClipboardSequenceNumber()
+        return @{ sequence_before = $before; sequence_after = $after
+            owner_pid = $ownerPid; unicode_text_available = $unicode }
+    }
     if ($Request.op -eq 'clipboard_read') { return [Windows.Forms.Clipboard]::GetText() }
     if ($Request.op -eq 'clipboard_write') { [Windows.Forms.Clipboard]::SetText([string]$Request.value); return $true }
     $script:targetProcess = Get-Process -Id ([int]$Request.pid)
