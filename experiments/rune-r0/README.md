@@ -8,13 +8,41 @@ this experiment. No real file, network, ticket, or user data is used.
 ## Frozen candidate
 
 - Rune and Rune Kit Core: [anomalyco/rune @ 080b6271e3f0d3e15b2d7c0a718265217a6a8084](https://github.com/anomalyco/rune/tree/080b6271e3f0d3e15b2d7c0a718265217a6a8084), both resolved from the same canonical Git source and revision.
-- Rune Components and contracts: [unpublished 0.1.0 development candidate at bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2](https://github.com/bruceblink/rune-components/tree/bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2). The candidate is pinned from Git and is not a crates.io release or product integration.
+- Rune Components and contracts: [development source prerelease v0.1.0-rc.1](https://github.com/bruceblink/rune-components/releases/tag/v0.1.0-rc.1), both pinned to `df45f402049d00b9c6baaa0b568e03cffdf6d947` and exact Cargo version `=0.1.0-rc.1`. This is not a formal release or product integration.
 - Rust and Cargo: 1.99.1, as specified by the candidate Rune revision.
 - Features: the probe explicitly enables native Metal, accessibility, headless snapshots and scripts, PNG output, CPU boot, embedded fonts, and test hooks. This is a capability probe feature set, not an approved production feature set.
 - Tokio: 1.54.1 with only the `rt` feature; runs on a dedicated worker thread.
 - Target: macOS native first; Linux headless and unit checks are supplemental.
 - Existing production client remains unchanged. R4 will reproduce the approved prototype;
   the diagnostic probe's appearance is not a proposed product design.
+
+## RC1 migration (isolated candidate, 2026-12-28)
+
+- The previous probe used the unpublished `0.1.0` candidate at
+  `bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2`. Historical evidence below refers
+  to that pin, not RC1. The new pin matches the published prerelease tag and
+  manifest; the source archive SHA-256 is
+  `56476b9ef5c80b4055bfc0af253ace27aec8e1748963fd3202b2ccea5d1386bc`.
+- The component [release-source CI](https://github.com/bruceblink/rune-components/actions/runs/52143184867)
+  passed on Linux, Windows and macOS. The RoamSend pre-migration baseline
+  `423669e83092dfc0162c0670607e34987431cf85` passed both
+  [production CI](https://github.com/bruceblink/roamsend/actions/runs/52140070260)
+  and [R0 probe CI](https://github.com/bruceblink/roamsend/actions/runs/52140070128).
+  Neither is evidence for the migrated head.
+- The source audit found only the two component package versions and an additive
+  StatusBadge API change; upstream Rune manifests and consumed control APIs remain
+  unchanged. The scoped lock candidate updates only two package identities out
+  of 77. It must pass real `cargo metadata --locked`, `cargo tree --locked`, and
+  the existing full R0 checks on the migrated head. The verifier also checks
+  exact package versions and rejects multiple identities or unexpected Git sources.
+- No production code, root manifest/lock, transfer behavior, UI prototype,
+  Siftivra, PAP, or component repository is changed. RC1 remains
+  `production_eligible=false`; this migration does not close R0 or establish
+  the formal three-product version baseline. Hosted native smoke is not physical
+  desktop, mobile, IME, or real transfer acceptance.
+- Rollback: revert the complete RC1 migration commit (including verifier and
+  lock changes), then run the same locked checks on the reverted source. Do not
+  change only one of the component pins or regenerate unrelated dependencies.
 
 ## Boundary under test
 

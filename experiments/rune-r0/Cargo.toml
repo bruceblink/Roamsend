@@ -10,8 +10,8 @@ publish = false
 
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune.git", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", default-features = false, features = ["accessibility", "cpu-boot", "embedded-fonts", "metal-backend", "png", "test-hooks", "tooling"] }
-rune-components = { git = "https://github.com/bruceblink/rune-components.git", rev = "bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2", version = "=0.1.0" }
-rune-component-contracts = { git = "https://github.com/bruceblink/rune-components.git", rev = "bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2", version = "=0.1.0" }
+rune-components = { git = "https://github.com/bruceblink/rune-components.git", rev = "df45f402049d00b9c6baaa0b568e03cffdf6d947", version = "=0.1.0-rc.1" }
+rune-component-contracts = { git = "https://github.com/bruceblink/rune-components.git", rev = "df45f402049d00b9c6baaa0b568e03cffdf6d947", version = "=0.1.0-rc.1" }
 tokio = { version = "=1.54.1", default-features = false, features = ["rt"] }
 
 [profile.dev]

@@ -1,6 +1,6 @@
-"""Regression tests for native lifecycle marker evidence; no native claim."""
+"""Regression tests for probe source identity and native marker evidence; no native claim."""
 import unittest
-from verify import verify_native_markers
+from verify import verify_native_markers, verify_package_sources
 
 
 READY = "R0_NATIVE_WINDOW_READY"
@@ -85,6 +85,50 @@ class NativeMarkerTests(unittest.TestCase):
                 if expected != actual_mode:
                     with self.subTest(expected=expected, actual=actual_mode), self.assertRaises(RuntimeError):
                         verify_native_markers(log(markers), expected)
+
+
+class SourceIdentityTests(unittest.TestCase):
+    def setUp(self):
+        rune = "080b6271e3f0d3e15b2d7c0a718265217a6a8084"
+        rc = "df45f402049d00b9c6baaa0b568e03cffdf6d947"
+        rune_source = f"git+https://github.com/anomalyco/rune.git?rev={rune}#{rune}"
+        rc_source = f"git+https://github.com/bruceblink/rune-components.git?rev={rc}#{rc}"
+        self.packages = [
+            {"name": name, "source": source, "version": version}
+            for name, source, version in (
+                ("rune", rune_source, "0.0.1"),
+                ("rune-kit-core", rune_source, "0.0.1"),
+                ("rune-components", rc_source, "0.1.0-rc.1"),
+                ("rune-component-contracts", rc_source, "0.1.0-rc.1"),
+            )
+        ]
+
+    def test_exact_rc1_graph(self):
+        self.assertEqual(len(verify_package_sources(self.packages)), 4)
+
+    def test_missing_or_duplicate_package_rejected(self):
+        for index, package in enumerate(self.packages):
+            with self.subTest(name=package["name"]):
+                with self.assertRaises(RuntimeError):
+                    verify_package_sources(self.packages[:index] + self.packages[index + 1:])
+                with self.assertRaises(RuntimeError):
+                    verify_package_sources(self.packages + [package])
+
+    def test_wrong_source_or_version_rejected(self):
+        for index, package in enumerate(self.packages):
+            for field, value in (("source", None), ("source", "git+https://example.invalid/rune"),
+                                 ("version", "0.1.0")):
+                with self.subTest(name=package["name"], field=field, value=value):
+                    changed = [dict(p) for p in self.packages]
+                    changed[index][field] = value
+                    with self.assertRaises(RuntimeError):
+                        verify_package_sources(changed)
+
+    def test_unexpected_transitive_git_source_rejected(self):
+        with self.assertRaises(RuntimeError):
+            verify_package_sources(self.packages + [
+                {"name": "other-rune", "version": "0.0.1", "source": "git+https://example.invalid/rune"},
+            ])
 
 
 if __name__ == "__main__":
