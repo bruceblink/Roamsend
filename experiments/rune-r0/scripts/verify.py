@@ -17,7 +17,8 @@ BINARY = ROOT / "target" / "debug" / "roamsend-rune-r0"
 RUNE_URL = "https://github.com/anomalyco/rune.git"
 RUNE_REV = "080b6271e3f0d3e15b2d7c0a718265217a6a8084"
 COMPONENTS_URL = "https://github.com/bruceblink/rune-components.git"
-COMPONENTS_REV = "bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2"
+COMPONENTS_REV = "df45f402049d00b9c6baaa0b568e03cffdf6d947"
+COMPONENTS_VERSION = "0.1.0-rc.1"
 
 def run(name, command, timeout=60, separate_stderr=False, extra_env=None):
     log = EVIDENCE / (name + ".log")
@@ -57,29 +58,39 @@ def nodes(value):
         for item in value:
             yield from nodes(item)
 
+def verify_package_sources(packages):
+    rune_source = f"git+{RUNE_URL}?rev={RUNE_REV}#{RUNE_REV}"
+    component_source = f"git+{COMPONENTS_URL}?rev={COMPONENTS_REV}#{COMPONENTS_REV}"
+    expected = {
+        "rune": (rune_source, "0.0.1"),
+        "rune-kit-core": (rune_source, "0.0.1"),
+        "rune-components": (component_source, COMPONENTS_VERSION),
+        "rune-component-contracts": (component_source, COMPONENTS_VERSION),
+    }
+    for name, (source, version) in expected.items():
+        matches = [p for p in packages if p["name"] == name]
+        if len(matches) != 1:
+            raise RuntimeError(f"{name}: expected one locked package, got {len(matches)}")
+        actual = (matches[0]["source"], matches[0]["version"])
+        if actual != (source, version):
+            raise RuntimeError(f"{name}: expected {(source, version)}, got {actual}")
+    allowed = {source for source, _ in expected.values()}
+    unexpected = {p["source"] for p in packages
+                  if (p["source"] or "").startswith("git+") and p["source"] not in allowed}
+    if unexpected:
+        raise RuntimeError(f"unexpected Git package sources: {sorted(unexpected)}")
+    return expected
+
+
 def verify_locked_sources():
     output = run(
         "metadata",
         ["cargo", "metadata", "--locked", "--format-version", "1"],
         separate_stderr=True,
     )
-    packages = json.loads(output)["packages"]
-    expected = {
-        "rune": f"git+{RUNE_URL}?rev={RUNE_REV}#{RUNE_REV}",
-        "rune-kit-core": f"git+{RUNE_URL}?rev={RUNE_REV}#{RUNE_REV}",
-        "rune-components": f"git+{COMPONENTS_URL}?rev={COMPONENTS_REV}#{COMPONENTS_REV}",
-        "rune-component-contracts": f"git+{COMPONENTS_URL}?rev={COMPONENTS_REV}#{COMPONENTS_REV}",
-    }
-    for name, source in expected.items():
-        matches = [p for p in packages if p["name"] == name]
-        assert len(matches) == 1, f"{name}: expected one locked package, got {len(matches)}"
-        assert matches[0]["source"] == source, (name, matches[0]["source"], source)
-    allowed = set(expected.values())
-    unexpected = {p["source"] for p in packages
-                  if (p["source"] or "").startswith("git+") and p["source"] not in allowed}
-    assert not unexpected, f"unexpected Git package sources: {sorted(unexpected)}"
+    expected = verify_package_sources(json.loads(output)["packages"])
     (EVIDENCE / "source-graph.txt").write_text(
-        "\n".join(f"{name} {source}" for name, source in expected.items()) + "\n",
+        "\n".join(f"{name} {source} {version}" for name, (source, version) in expected.items()) + "\n",
         encoding="utf-8",
     )
 
