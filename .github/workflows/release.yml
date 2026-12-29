@@ -37,7 +37,7 @@ jobs:
     needs: plan
     name: Package (${{ matrix.target }})
     env:
-      RUSTUP_TOOLCHAIN: stable-${{ matrix.rust_target }}
+      RUSTUP_TOOLCHAIN: 1.101.0-${{ matrix.rust_target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -86,8 +86,8 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: command -v 7zz || brew install sevenzip
-      - name: Install native Rust stable
-        run: rustup toolchain install stable-${{ matrix.rust_target }} --profile minimal
+      - name: Install pinned native Rust
+        run: rustup toolchain install 1.101.0-${{ matrix.rust_target }} --profile minimal
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ matrix.target }}

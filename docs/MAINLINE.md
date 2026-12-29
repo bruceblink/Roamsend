@@ -15,14 +15,18 @@ RoamSend 原名 AlterSendmer。项目面向桌面和移动设备，当前公开�
 
 ### 0.1 当前证据和迁移边界
 
-- 固定代码基线：[RoamSend main](https://github.com/bruceblink/roamsend/tree/58b59bbe8abe340c66ce6141474f56acee51e503)。
-  根项目仍是 Rust 2024、NSH 0.7.2、GPUI Kit 0.11.0 和 sendmer 0.13.0。
+- 本次工具链调整前的代码基线：[RoamSend main](https://github.com/bruceblink/roamsend/tree/3ddec55a330025e004b01b6aaec3db0bd581dc13)。
+  根项目仍是 Rust 2024、NSH 0.7.2、GPUI Kit 0.11.0 和 sendmer 0.14.1。
   `experiments/rune-r0` 是独立 workspace，不是生产客户端。
 - [现有 R0 实验](../experiments/rune-r0/README.md) 锁定 Rune 和 Rune Kit Core
-  `080b6271e3f0d3e15b2d7c0a718265217a6a8084`、Rune Components 及契约
-  `bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2`、Rust 1.99.1。
+  `080b6271e3f0d3e15b2d7c0a718265217a6a8084`，Rune Components 和
+  rune-component-contracts 均固定为 `0.1.0-rc.1`，来源提交为
+  `df45f402049d00b9c6baaa0b568e03cffdf6d947`。
+  从本次调整起，根项目和 R0 实验的开发及 CI 工具链均固定为 Rust 1.101.0。R0 的 Cargo 最低兼容声明保持
+  1.99.1，根项目未声明最低版本。
   已有本机 macOS Metal、headless、合成状态和局部输入法实测证据，不等于完整原生产品验收。
-  [PR #12](https://github.com/bruceblink/roamsend/pull/12) 仍需验证明确停机、任务回收与托管原生门禁。
+  [PR #12](https://github.com/bruceblink/roamsend/pull/12) 已关闭，其生命周期和原生证据检查工作由
+  [PR #19](https://github.com/bruceblink/roamsend/pull/19) 整合。历史验证结果仍见 R0 实验记录。
 - [Siftivra main](https://github.com/bruceblink/Siftivra/blob/08224deeff12a51ee028ba9f5d123c44a2afcb7b/apps/desktop/Cargo.toml)
   实际锁定 Rune `32ca207562f0f043d00773373f914f389ac7dc34`，Rust 1.100.1。
   [Rune Components main](https://github.com/bruceblink/rune-components/blob/76f03286c2d715700f2954274367765aee7808b2/Cargo.toml)

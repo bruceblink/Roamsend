@@ -9,7 +9,8 @@ this experiment. No real file, network, ticket, or user data is used.
 
 - Rune and Rune Kit Core: [anomalyco/rune @ 080b6271e3f0d3e15b2d7c0a718265217a6a8084](https://github.com/anomalyco/rune/tree/080b6271e3f0d3e15b2d7c0a718265217a6a8084), both resolved from the same canonical Git source and revision.
 - Rune Components and contracts: [development source prerelease v0.1.0-rc.1](https://github.com/bruceblink/rune-components/releases/tag/v0.1.0-rc.1), both pinned to `df45f402049d00b9c6baaa0b568e03cffdf6d947` and exact Cargo version `=0.1.0-rc.1`. This is not a formal release or product integration.
-- Rust and Cargo: 1.99.1, as specified by the candidate Rune revision.
+- Rust and Cargo: 1.101.0, pinned by the workspace toolchain file. The Cargo
+  minimum compatibility declaration remains 1.99.1.
 - Features: the probe explicitly enables native Metal, accessibility, headless snapshots and scripts, PNG output, CPU boot, embedded fonts, and test hooks. This is a capability probe feature set, not an approved production feature set.
 - Tokio: 1.54.1 with only the `rt` feature; runs on a dedicated worker thread.
 - Target: macOS native first; Linux headless and unit checks are supplemental.

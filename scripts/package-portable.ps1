@@ -19,10 +19,19 @@ if (-not $versionValue) {
 }
 
 if (-not $SkipBuild) {
-    if ($Configuration -eq 'release') {
-        cargo build --locked --release --manifest-path (Join-Path $root 'Cargo.toml')
-    } else {
-        cargo build --locked --manifest-path (Join-Path $root 'Cargo.toml')
+    # 从仓库根目录运行 Cargo，使用仓库固定的 Rust 工具链。
+    Push-Location $root
+    try {
+        if ($Configuration -eq 'release') {
+            cargo build --locked --release --manifest-path (Join-Path $root 'Cargo.toml')
+        } else {
+            cargo build --locked --manifest-path (Join-Path $root 'Cargo.toml')
+        }
+        if ($LASTEXITCODE -ne 0) {
+            throw "Cargo build failed with exit code $LASTEXITCODE."
+        }
+    } finally {
+        Pop-Location
     }
 }
 

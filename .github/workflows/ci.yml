@@ -67,7 +67,7 @@ jobs:
             xdg-desktop-portal-gtk \
             xdotool \
             xvfb
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2.9.3
@@ -76,6 +76,8 @@ jobs:
         run: /usr/bin/python3 scripts/test-native-driver-regressions.py -v
       - name: Windows acceptance response regressions
         run: python3 scripts/test-windows-driver-regressions.py -v
+      - name: Rust toolchain consistency
+        run: python3 scripts/test-rust-toolchain.py -v
       - name: Rust source size
         run: python3 scripts/check-rust-size.py
       - name: Format

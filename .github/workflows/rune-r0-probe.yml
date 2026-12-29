@@ -39,7 +39,7 @@ jobs:
           printf 'macOS %s; architecture %s\n' "$os_version" "$architecture"
           [[ "$os_version" == 26.* && "$architecture" == arm64 ]]
       - name: Install pinned toolchain
-        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+        run: rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy
       - name: Record clean checkout and platform provenance
         run: |
           test -z "$(git status --porcelain)"
