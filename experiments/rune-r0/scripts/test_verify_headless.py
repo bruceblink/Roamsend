@@ -33,6 +33,7 @@ class HeadlessEvidenceTests(unittest.TestCase):
             path.write_bytes(valid)
             self.assertEqual(read_png(path), hashlib.sha256(valid).hexdigest())
             for bad in (b"invalid", b"broken!!" + valid[8:],
+                        valid[:23], valid[:8] + struct.pack(">I", 12) + valid[12:],
                         valid[:12] + b"IDAT" + valid[16:],
                         valid[:16] + struct.pack(">II", 1, 1)):
                 with self.subTest(bad=bad), self.assertRaises(RuntimeError):

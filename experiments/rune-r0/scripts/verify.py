@@ -103,6 +103,7 @@ def verify_locked_sources():
 def read_png(path):
     data = path.read_bytes()
     require(data[:8] == b"\x89PNG\r\n\x1a\n", path)
+    require(len(data) >= 24 and data[8:12] == struct.pack(">I", 13), path)
     require(data[12:16] == b"IHDR", path)
     require(struct.unpack(">II", data[16:24]) == (560, 360), path)
     return hashlib.sha256(data).hexdigest()
