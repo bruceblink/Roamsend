@@ -214,3 +214,45 @@ fn panic_is_failed_business_terminal_not_success() {
     assert!(receipt.joined);
     assert_eq!(receipt.terminal, Terminal::Failed);
 }
+
+#[test]
+fn cleanup_callback_panic_remains_a_failure_on_repeated_finish() {
+    let owner = Supervisor::default();
+    let (release, wait) = channel();
+    let _client = owner
+        .start_job(
+            || {},
+            move |_| {
+                wait.recv().unwrap();
+                Terminal::Complete(42)
+            },
+        )
+        .unwrap();
+    owner.after_worker_joined(|| panic!("synthetic cleanup callback panic"));
+    release.send(()).unwrap();
+    assert_eq!(owner.finish(), Err("coordinator panicked"));
+    assert_eq!(owner.finish(), Err("coordinator panicked"));
+}
+
+#[test]
+fn wake_panic_is_recorded_and_worker_is_still_reaped() {
+    let owner = Supervisor::default();
+    let mut client = owner
+        .start_job(
+            || panic!("synthetic wake panic"),
+            |_| Terminal::Complete(42),
+        )
+        .unwrap();
+    let receipt = owner.finish().unwrap().unwrap();
+    assert!(receipt.joined);
+    assert!(receipt.wake_failed);
+    assert_eq!(receipt.delivery, Delivery::Published);
+    assert_eq!(client.drain(), Some(Terminal::Complete(42)));
+    assert_eq!(owner.finish().unwrap(), Some(receipt));
+}
+
+#[test]
+fn gate_timeout_is_failure_not_success_or_cancellation() {
+    let gate = Gate::default();
+    assert_eq!(gate.wait_ready(Duration::ZERO), Err(Terminal::Failed));
+}
