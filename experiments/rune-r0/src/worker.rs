@@ -147,6 +147,7 @@ pub struct Supervisor {
     coordinator: RefCell<Option<JoinHandle<()>>>,
     started: Cell<bool>,
     deadline: Cell<Option<Instant>>,
+    coordinator_failed: Cell<bool>,
 }
 impl Supervisor {
     pub fn ready(&self) {
@@ -225,6 +226,9 @@ impl Supervisor {
     /// On timeout retain the coordinator JoinHandle so the caller can report Unreaped.
     pub fn finish(&self) -> Result<Option<Receipt>, &'static str> {
         self.cancel();
+        if self.coordinator_failed.get() {
+            return Err("coordinator panicked");
+        }
         let deadline = self.deadline.get().expect("cancel sets deadline");
         loop {
             let finished = match self.coordinator.borrow().as_ref() {
@@ -233,7 +237,12 @@ impl Supervisor {
             };
             if finished {
                 let handle = self.coordinator.take().expect("owned coordinator");
-                handle.join().map_err(|_| "coordinator panicked")?;
+                if handle.join().is_err() {
+                    // A worker receipt may already exist when its cleanup callback panics.
+                    // Consuming the handle must not erase that coordinator failure.
+                    self.coordinator_failed.set(true);
+                    return Err("coordinator panicked");
+                }
                 return self
                     .completion
                     .receipt()
