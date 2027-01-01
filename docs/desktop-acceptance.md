@@ -81,8 +81,7 @@ source size、fmt、check、strict Clippy、111 项 Rust 测试和 native build�
 - Linux: `6f764a3d3547095a80b80f2d37dbb714e4f23532aa9fbc957db92c2dcd7aaa17`
 - macOS: `9114b29e936e8bb329ac217e1e017fa75db062b3dea2649b69f33b73e900ccae`
 
-后续执行顺序和门禁仅由 [MAINLINE.md 第 9 节](MAINLINE.md#9-唯一线性开发计划2026-12-06-对齐)
-确定。当前 P0-S1；本台账仅记录已执行证据，最终候选结论仍为 pending。
+P0-S1 是旧桌面验收批次，不是当前阶段。执行顺序以 [Rune 主线计划](MAINLINE.md) 为准。
 
 ### 状态含义
 

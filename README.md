@@ -25,10 +25,7 @@ Send and receive controls share the native workspace with live transfer status. 
 views for Activity and Settings and supports light, dark, and system themes. The desktop workspace
 follows the previously approved prototype style. [Current visual design reference](prototypes/native-transfer-workspace/)
 
-**Development direction (2026-12-25):** RoamSend is being reimplemented in Rune, with a renewed UI
-and product experience. The latest approved native workspace prototype is the visual and interaction
-starting point for the Rune implementation. Refine it incrementally, with reviewed concrete changes;
-the existing desktop binary and screenshot remain historical product evidence. [Rune product and development plan](docs/MAINLINE.md).
+The screenshot shows the existing desktop client. The [Rune rewrite](docs/MAINLINE.md) uses the approved workspace as its starting point.
 
 ![The RoamSend transfer workspace in dark mode on macOS](assets/screenshots/workspace-macos-dark.png)
 
@@ -67,9 +64,7 @@ are not yet available. [R0 capability experiment](experiments/rune-r0/README.md)
 RoamSend uses the sendmer library for encrypted transport, integrity checks, and transfer
 recovery. [sendmer](https://github.com/bruceblink/sendmer)
 
-The development plan includes nearby device discovery and receive confirmation inspired by
-LocalSend, and short invitation codes for remote transfers inspired by croc.
-[Development plan](docs/MAINLINE.md) · [LocalSend](https://github.com/localsend/localsend) · [croc](https://github.com/schollz/croc)
+Nearby discovery and short invitation codes are planned, not available in the current desktop client.
 
 ## Development
 
@@ -154,7 +149,7 @@ transfers. Both CI checks upload screenshots, logs and source/environment metada
 Workspace tests also mount the real NSH Rust component tree and dispatch host/input events. These
 component tests cover UI behavior and approximate layout; they do not certify native rendering,
 file pickers, operating-system clipboard integration, input methods, or high DPI. Native acceptance
-results are recorded separately in [the mainline plan](docs/MAINLINE.md).
+results are recorded separately in the [desktop acceptance log](docs/desktop-acceptance.md).
 
 ### Native desktop workflows
 
