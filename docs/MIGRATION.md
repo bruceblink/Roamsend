@@ -37,12 +37,4 @@ Received files stay in the directory selected by the user and are not moved or d
 The GPUI application stores its own settings and metadata history in the operating system's standard
 application-data directories.
 
-## Maintainer cutover checklist
-
-- The active repository passes formatting, compilation, Clippy, and tests with stable Rust.
-- A tagged release contains Windows, Linux, and macOS packages, `SHA256SUMS`, minisign signatures,
-  `latest.json`, an SPDX SBOM, Sigstore bundles, and a GitHub provenance attestation.
-- New builds and update manifests use `bruceblink/roamsend`. Previously published builds use the
-  GitHub redirect from `bruceblink/alter-sendmer`.
-- Desktop screenshots cover the default window, minimum window, receive tab, and language dropdown.
-- The legacy README redirects users before `bruceblink/alter-sendme` is archived.
+For the Rune rewrite, see the [current development plan](MAINLINE.md).

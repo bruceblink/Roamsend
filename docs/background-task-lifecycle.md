@@ -34,9 +34,11 @@ Rune 固定研究 revision [75744cec4665b9e11516d1a69f31c588cdef3e9a](https://gi
 
 ## 4. RoamSend 适用规则
 
-历史研究基线 [PR #10](https://github.com/bruceblink/roamsend/pull/10) head [e5c73f8fef9e3d8b402e48d2630b3f67ed8824ad](https://github.com/bruceblink/roamsend/blob/e5c73f8fef9e3d8b402e48d2630b3f67ed8824ad/experiments/rune-r0/src/main.rs)。当前主线 [8b7944a060324951e2e28119b6cb3f96decc297f](https://github.com/bruceblink/roamsend/blob/8b7944a060324951e2e28119b6cb3f96decc297f/experiments/rune-r0/src/main.rs) 仍在 launch_worker 丢弃线程句柄（63–99 行），on_quit 仅打印 smoke 标记（299–303 行）。当前主线已有独立 R0 实验；不重开旧 #9/#10 的范围，不改既有 P0–P6 或整体 R0 验收状态。
+[PR #10](https://github.com/bruceblink/roamsend/pull/10) 的早期探针丢弃线程句柄，退出标记不能证明资源回收。
+现有 [worker.rs](../experiments/rune-r0/src/worker.rs) 保存协调线程句柄，
+[main.rs](../experiments/rune-r0/src/main.rs) 连接取消及退出清理。以上仅为独立实验，不代表生产迁移完成。
 
-- R0 后续生命周期切片：保留独立 worker 句柄，取消覆盖首帧门闩及实际任务；给状态投影加代际与独立终态槽；连接 Rune 退出回调与非 UI 清理协调器。真实 Rune 唤醒、离屏退出及原生提前关闭单独验收。
+- 按[主线计划](MAINLINE.md)分别验收纯逻辑、离屏退出和原生关闭。
 - 产品长期：TransferSupervisor 拥有传输会话和任务；临时预览、查询和订阅归窗口。是否允许后台传输为独立产品决策，不默认启用 daemon 或后台传输。
 - 应用退出停止新传输，按 sendmer 公开契约进行取消/暂停、保存实际已确认的块/字节和可恢复检查点，验证连接、文件和会话回收；UI 显示进度不能充当持久化恢复证据。保留现有身份、安全、缓存与协议门禁，不修改 sendmer 或引入未发布依赖。
 
