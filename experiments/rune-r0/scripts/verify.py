@@ -20,6 +20,12 @@ COMPONENTS_URL = "https://github.com/bruceblink/rune-components.git"
 COMPONENTS_REV = "df45f402049d00b9c6baaa0b568e03cffdf6d947"
 COMPONENTS_VERSION = "0.1.0-rc.1"
 
+def require(condition, message):
+    """Reject invalid evidence even when Python runs with optimization enabled."""
+    if not condition:
+        raise RuntimeError(f"Invalid R0 evidence: {message}")
+
+
 def run(name, command, timeout=60, separate_stderr=False, extra_env=None):
     log = EVIDENCE / (name + ".log")
     try:
@@ -96,9 +102,9 @@ def verify_locked_sources():
 
 def read_png(path):
     data = path.read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", path
-    assert data[12:16] == b"IHDR", path
-    assert struct.unpack(">II", data[16:24]) == (560, 360), path
+    require(data[:8] == b"\x89PNG\r\n\x1a\n", path)
+    require(data[12:16] == b"IHDR", path)
+    require(struct.unpack(">II", data[16:24]) == (560, 360), path)
     return hashlib.sha256(data).hexdigest()
 
 def verify_text_inputs(snapshot):
@@ -111,20 +117,20 @@ def verify_text_inputs(snapshot):
     result = {}
     for key, label, expected_states, expected_actions in samples:
         container = next((node for node in accessibility if node.get("key") == key), None)
-        assert container is not None, f"missing accessibility container {key}"
+        require(container is not None, f"missing accessibility container {key}")
         editor = next((node for node in nodes(container) if node.get("role") == "text-input"), None)
-        assert editor is not None, f"missing text input under {key}"
-        assert editor.get("name") == label, (key, editor.get("name"), label)
+        require(editor is not None, f"missing text input under {key}")
+        require(editor.get("name") == label, (key, editor.get("name"), label))
         states = set(editor.get("states", []))
         actions = set(editor.get("actions", []))
-        assert expected_states <= states, (key, states)
-        assert expected_actions <= actions, (key, actions)
-        assert not ("set-value" in actions and states & {"disabled", "read-only"}), (key, editor)
+        require(expected_states <= states, (key, states))
+        require(expected_actions <= actions, (key, actions))
+        require(not ("set-value" in actions and states & {"disabled", "read-only"}), (key, editor))
         if key == "probe-readonly":
-            assert editor.get("value") == "fixed local sample", editor
-            assert "focus" in actions, editor
+            require(editor.get("value") == "fixed local sample", editor)
+            require("focus" in actions, editor)
         if key == "probe-disabled":
-            assert "focus" not in actions, editor
+            require("focus" not in actions, editor)
         result[key] = {
             "name": editor.get("name"),
             "states": sorted(states),
@@ -137,13 +143,13 @@ def verify_progress(snapshot, locale, expected_state, expected_value, expected_f
     progress_element = next(
         (node for node in elements if node.get("key") == "probe-progress"), None
     )
-    assert progress_element is not None, "missing visible shared Progress element"
-    assert progress_element.get("role") == "progressbar", progress_element
+    require(progress_element is not None, "missing visible shared Progress element")
+    require(progress_element.get("role") == "progressbar", progress_element)
     accessible = list(nodes(snapshot.get("accessibility", {})))
     progress = next(
         (node for node in accessible if node.get("key") == "probe-progress"), None
     )
-    assert progress is not None, "missing Progress accessibility node"
+    require(progress is not None, "missing Progress accessibility node")
     expected_label = "Synthetic progress" if locale == "en" else "合成进度"
     expected_button = "Advance progress" if locale == "en" else "切换进度"
     expected_help = (
@@ -151,51 +157,51 @@ def verify_progress(snapshot, locale, expected_state, expected_value, expected_f
         if locale == "en" else "仅切换本地合成进度示例。"
     )
     expected_language = "en" if locale == "en" else "zh-Hans"
-    assert progress.get("role") == "progress-indicator", progress
-    assert progress.get("name") == expected_label, progress
-    assert progress.get("value") == expected_value, progress
-    assert progress.get("language") == expected_language, progress
-    assert not {"click", "focus", "set-value"} & set(progress.get("actions", [])), progress
+    require(progress.get("role") == "progress-indicator", progress)
+    require(progress.get("name") == expected_label, progress)
+    require(progress.get("value") == expected_value, progress)
+    require(progress.get("language") == expected_language, progress)
+    require(not {"click", "focus", "set-value"} & set(progress.get("actions", [])), progress)
     if expected_fraction is None:
-        assert "range" not in progress, progress
+        require("range" not in progress, progress)
     else:
         value_range = progress.get("range")
-        assert isinstance(value_range, list) and len(value_range) >= 3, progress
-        assert math.isclose(value_range[0], expected_fraction, abs_tol=1e-9), progress
-        assert value_range[1:3] == [0.0, 1.0], progress
+        require(isinstance(value_range, list) and len(value_range) >= 3, progress)
+        require(math.isclose(value_range[0], expected_fraction, abs_tol=1e-9), progress)
+        require(value_range[1:3] == [0.0, 1.0], progress)
 
     button = next(
         (node for node in accessible if node.get("key") == "probe-progress-advance"), None
     )
-    assert button is not None, "missing progress advance accessibility control"
-    assert button.get("role") == "button", button
-    assert button.get("name") == expected_button, button
-    assert button.get("description") == expected_help, button
-    assert button.get("language") == expected_language, button
-    assert {"click", "focus"} <= set(button.get("actions", [])), button
+    require(button is not None, "missing progress advance accessibility control")
+    require(button.get("role") == "button", button)
+    require(button.get("name") == expected_button, button)
+    require(button.get("description") == expected_help, button)
+    require(button.get("language") == expected_language, button)
+    require({"click", "focus"} <= set(button.get("actions", [])), button)
 
     fixture = next(
         (node for node in elements if node.get("key") == "probe-progress-fixture"), None
     )
-    assert fixture is not None, "missing stable progress fixture row"
+    require(fixture is not None, "missing stable progress fixture row")
     visible_value = any(
         node.get("text") == expected_value
         and str(node.get("path", "")).startswith(progress_element.get("path", "") + "/")
         for node in elements
     )
-    assert visible_value, (expected_value, progress_element)
+    require(visible_value, (expected_value, progress_element))
 
     for node in elements:
         rect = node.get("rect")
         if isinstance(rect, list) and len(rect) == 4:
             x, y, width, height = rect
-            assert x >= 0 and y >= 0 and x + width <= 560 and y + height <= 360, node
+            require(x >= 0 and y >= 0 and x + width <= 560 and y + height <= 360, node)
     for node in (fixture, progress_element):
         bounds = node.get("bounds") or node.get("rect")
-        assert isinstance(bounds, list) and len(bounds) == 4, node
+        require(isinstance(bounds, list) and len(bounds) == 4, node)
         x, y, width, height = bounds
-        assert x >= 0 and y >= 0 and x + width <= 560 and y + height <= 360, node
-        assert x >= 16 and x + width <= 544, node
+        require(x >= 0 and y >= 0 and x + width <= 560 and y + height <= 360, node)
+        require(x >= 16 and x + width <= 544, node)
 
     return {
         "locale": locale,
@@ -223,44 +229,44 @@ def headless():
         snapshot = json.loads(tree.read_text(encoding="utf-8"))
         tree_nodes = list(snapshot.get("elements", []))
         keyset = {node["key"] for node in tree_nodes if isinstance(node.get("key"), str)}
-        assert {"probe-toggle", expected} <= keyset, keyset
+        require({"probe-toggle", expected} <= keyset, keyset)
         toggle = next(node for node in tree_nodes if node.get("key") == "probe-toggle")
-        assert toggle.get("role") == "switch", toggle
+        require(toggle.get("role") == "switch", toggle)
         accessible_toggle = next(
             node for node in nodes(snapshot.get("accessibility", {}))
             if node.get("key") == "probe-toggle"
         )
-        assert accessible_toggle.get("role") == "switch", accessible_toggle
-        assert ("checked" in accessible_toggle.get("states", [])) == (name == "toggled"), accessible_toggle
+        require(accessible_toggle.get("role") == "switch", accessible_toggle)
+        require(("checked" in accessible_toggle.get("states", [])) == (name == "toggled"), accessible_toggle)
         text_inputs = verify_text_inputs(snapshot)
         progress = verify_progress(snapshot, "en", "unknown", "Waiting", None)
         state_nodes = [node for node in tree_nodes
                        if node.get("key") in {expected, inactive}]
         active_keys = {node["key"] for node in state_nodes if not node.get("inert", False)}
-        assert active_keys == {expected}, state_nodes
+        require(active_keys == {expected}, state_nodes)
         layout_statuses = [node for node in tree_nodes if node.get("key") == "worker-status"]
         accessible_statuses = [
             node for node in nodes(snapshot.get("accessibility", {}))
             if node.get("key") == "worker-status"
         ]
-        assert len(layout_statuses) == 1, layout_statuses
-        assert len(accessible_statuses) == 1, accessible_statuses
+        require(len(layout_statuses) == 1, layout_statuses)
+        require(len(accessible_statuses) == 1, accessible_statuses)
         status = layout_statuses[0]
         accessible_status = accessible_statuses[0]
-        assert status.get("role") == "status", status
-        assert status.get("label") in {
+        require(status.get("role") == "status", status)
+        require(status.get("label") in {
             "Tokio result pending",
             "Tokio result complete (42)",
-        }, status
-        assert accessible_status.get("role") == "status", accessible_status
-        assert accessible_status.get("name") == status["label"], accessible_status
-        assert "live-polite" in accessible_status.get("states", []), accessible_status
+        }, status)
+        require(accessible_status.get("role") == "status", accessible_status)
+        require(accessible_status.get("name") == status["label"], accessible_status)
+        require("live-polite" in accessible_status.get("states", []), accessible_status)
         evidence[name] = {"png_sha256": read_png(snap),
                           "tree_sha256": hashlib.sha256(tree.read_bytes()).hexdigest(),
                           "worker_notice_label": status["label"],
                           "text_inputs": text_inputs,
                           "progress": progress}
-    assert evidence["initial"]["png_sha256"] != evidence["toggled"]["png_sha256"]
+    require(evidence["initial"]["png_sha256"] != evidence["toggled"]["png_sha256"], 'evidence["initial"]["png_sha256"] != evidence["toggled"]["png_sha256"]')
 
     progress_stages = [
         ("unknown", "Waiting", "等待进度", None),
@@ -380,10 +386,8 @@ def native_system_close():
                 capture_output=True, text=True, timeout=10, check=False,
             )
             action_log.write_text(action.stdout + action.stderr)
-            assert action.returncode == 0 and action.stdout.strip() == "AX_CLOSE_PRESSED", (
-                "System close button not verified; check local Accessibility permissions"
-            )
-            assert p.wait(timeout=5) == 0, "Native process did not exit cleanly"
+            require(action.returncode == 0 and action.stdout.strip() == "AX_CLOSE_PRESSED", "System close button not verified; check local Accessibility permissions")
+            require(p.wait(timeout=5) == 0, "Native process did not exit cleanly")
         finally:
             if p.poll() is None:
                 # Reclaim only this probe's child on timeout/failure. This
