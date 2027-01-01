@@ -4,6 +4,8 @@
 
 # RoamSend
 
+> **New development:** [Rune workspace plan](docs/MAINLINE.md) · [Approved design](prototypes/native-transfer-workspace/). The desktop downloads, screenshots and build instructions below describe the legacy client, not requirements for the new application.
+
 Open-source, encrypted peer-to-peer file sharing across devices.
 
 [![CI](https://github.com/bruceblink/roamsend/actions/workflows/ci.yml/badge.svg)](https://github.com/bruceblink/roamsend/actions/workflows/ci.yml)
