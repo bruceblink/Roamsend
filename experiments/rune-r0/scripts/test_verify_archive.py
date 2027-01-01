@@ -6,6 +6,7 @@ import unittest
 import warnings
 import zipfile
 
+from test_verify_native import VALID, log
 from verify_archive import LOCALES, SOURCE_FILES, STATES, digest, verify_archive
 
 COMMIT = "1" * 40
@@ -57,6 +58,48 @@ class ArchiveTests(unittest.TestCase):
     def verify(self, duplicate=False):
         sha = self.write_archive(duplicate)
         return verify_archive(self.path, sha, COMMIT, TREE, SOURCES)
+
+    def lifecycle_files(self):
+        names = (
+            "tests::headless_accepted_quit_invalidates_projection_and_waits_for_cleanup",
+            "tests::headless_quit_before_first_frame_joins_pending_worker",
+            "worker::tests::completion_before_close_is_reaped_but_late_ui_result_discarded",
+            "worker::tests::repeated_quit_does_not_extend_budget_and_timeout_retains_handle",
+        )
+        self.files["test.log"] = ("running 4 tests\n" +
+            "".join(f"test {name} ... ok\n" for name in names) +
+            "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1s\n"
+        ).encode()
+        for mode in ("normal", "cancel", "pre-ready-close"):
+            name = "native" if mode == "normal" else f"native-{mode}"
+            self.files[name + ".log"] = log(VALID[mode]).encode()
+
+    def replay(self):
+        return verify_archive(self.path, self.write_archive(), COMMIT, TREE, SOURCES,
+                              lifecycle=True)
+
+    def test_lifecycle_requires_all_three_modes(self):
+        self.lifecycle_files()
+        self.assertEqual(self.replay()["lifecycle"]["rust_passed"], 4)
+        del self.files["native-cancel.log"]
+        with self.assertRaisesRegex(ValueError, "missing evidence"):
+            self.replay()
+
+    def test_swapped_cancel_log(self):
+        self.lifecycle_files()
+        self.files["native-cancel.log"] = self.files["native.log"]
+        with self.assertRaisesRegex(RuntimeError, "cancel: invalid native"):
+            self.replay()
+
+    def test_incomplete_or_inconsistent_rust_results(self):
+        self.lifecycle_files()
+        original = self.files["test.log"]
+        for before, after in [(b"headless_quit", b"different_test"),
+                              (b"4 passed", b"5 passed"), (b"0 failed", b"1 failed"),
+                              (b"running 4", b"running 3"), (b" ... ok", b" ... FAILED")]:
+            self.files["test.log"] = original.replace(before, after)
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                self.replay()
 
     def test_complete_receipt(self):
         self.assertEqual(self.verify()["headless_pairs"], 14)

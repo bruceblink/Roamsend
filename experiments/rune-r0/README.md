@@ -134,6 +134,12 @@ only establishes archive integrity and evidence completeness, not native, visual
 operational, or release acceptance. The original workflow conclusion, native logs,
 and relevant platform gates must still be checked.
 
+Add `--lifecycle` for current R0 archives. This also checks a single complete Rust
+test run (including the required shutdown cases) and replays normal, cancelled and
+pre-ready close marker sequences from that same ZIP. It does not launch a window,
+prove a system close-button press or establish the CI exit status. Older archives
+without these logs can still be inspected in the default integrity-only mode.
+
 ## Acceptance record (2026-12-24)
 
 - The probe is an isolated slice on `main`. It does not include the unrelated PR #9 proposal
