@@ -7,10 +7,12 @@ on:
     paths:
       - "experiments/rune-r0/**"
       - ".github/workflows/rune-r0-probe.yml"
+      - ".github/workflows/ci.yml"
   pull_request:
     paths:
       - "experiments/rune-r0/**"
       - ".github/workflows/rune-r0-probe.yml"
+      - ".github/workflows/ci.yml"
   workflow_dispatch:
 
 permissions:
