@@ -4,8 +4,8 @@ RoamSend 从已批准的薄荷绿双栏原型全新实现。Rune 是唯一研发
 
 ## 1. 当前进度与下一步
 
-截至 2027-01-02，核对的[代码基线](https://github.com/bruceblink/roamsend/tree/b5b0de754d83f5e3d22cf32603b118c524478b6e)
-为 `b5b0de754d83f5e3d22cf32603b118c524478b6e`。**R0 部分通过，R1 仅有设计映射，R2–R14 尚未验收。**
+截至 2027-01-02，核对的[代码基线](https://github.com/bruceblink/roamsend/tree/aad6d4188a848128d0745f945ca5c88514e8efaf)
+为 `aad6d4188a848128d0745f945ca5c88514e8efaf`。**R0 部分通过，R1 仅有设计映射，R2–R14 尚未验收。**
 
 - 旧客户端不作为功能清单、测试基准、依赖或回退入口。
 - [独立 R0 实验](../experiments/rune-r0/README.md)：Rune 与 Rune Kit Core 固定为
@@ -20,6 +20,12 @@ RoamSend 从已批准的薄荷绿双栏原型全新实现。Rune 是唯一研发
   `--lifecycle` 回放：21 项 Rust 测试通过，覆盖重复关闭、迟到结果与超时保留线程句柄；
   14 组离屏图与状态树摘要一致；原生正常退出、主动取消、就绪前请求关闭均有线程回收记录。
   最后一种情况下，窗口就绪通知在关闭后到达，不能据此断言没有渲染首帧。
+
+- [PR #25 的主线复验](https://github.com/bruceblink/Roamsend/actions/runs/53168356513/job/164644486022)：
+  使用上面的代码基线及制品 18413232064，原始 ZIP 的 SHA-256 为
+  `e0616c908ec5303516b0b4e2f9ced9849550960f3cfe52b9ea27254f32658949`。
+  使用 `verify_archive.py --lifecycle` 回放，24 项 Rust 测试、14 组离屏图与状态树摘要、三组退出日志通过。
+  校验器要求 Rust 测试汇总包含完整的非负秒数，拒绝截断和尾随异常文本。回放不证明系统关闭按钮已经验证。
 
 ### 新版首发目标与执行顺序
 

@@ -101,6 +101,14 @@ class ArchiveTests(unittest.TestCase):
             with self.subTest(before=before), self.assertRaises(ValueError):
                 self.replay()
 
+    def test_lifecycle_rejects_incomplete_or_corrupt_elapsed_time(self):
+        self.lifecycle_files()
+        original = self.files["test.log"]
+        for elapsed in (b"", b"0.", b"NaNs", b"-1s", b"1s trailing"):
+            self.files["test.log"] = original.replace(b"finished in 1s", b"finished in " + elapsed)
+            with self.subTest(elapsed=elapsed), self.assertRaisesRegex(ValueError, "Rust test summary"):
+                self.replay()
+
     def test_complete_receipt(self):
         self.assertEqual(self.verify()["headless_pairs"], 14)
 

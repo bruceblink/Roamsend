@@ -63,7 +63,9 @@ def replay_lifecycle(read):
             "inconsistent Rust test records")
     summary = (f"test result: ok. {count} passed; 0 failed; 0 ignored; "
                "0 measured; 0 filtered out; finished in ")
-    require(len(results) == 1 and results[0].startswith(summary), "invalid Rust test summary")
+    require(len(results) == 1 and re.fullmatch(
+        re.escape(summary) + r"[0-9]+(?:\.[0-9]+)?s", results[0]
+    ), "invalid Rust test summary")
     modes = {"normal": "native.log", "cancel": "native-cancel.log",
              "pre-ready-close": "native-pre-ready-close.log"}
     for mode, filename in modes.items():
