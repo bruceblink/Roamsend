@@ -139,6 +139,7 @@ class SystemCloseReadinessTests(unittest.TestCase):
         import verify
 
         for output in (READY, "diagnostic: " + READY + "\n", READY + "_LATE\n",
+                       READY + "\n" + CLOSE, READY + "\n" + CLOSE[:8],
                        READY + "\n" + CLOSE + "\n", READY + "\n" + READY + "\n"):
             with self.subTest(output=output), tempfile.TemporaryDirectory() as tmp, (
                 patch.object(verify, "EVIDENCE", Path(tmp))
@@ -154,7 +155,11 @@ class SystemCloseReadinessTests(unittest.TestCase):
 
                 action.return_value.stdout = action.return_value.stderr = ""
                 launch.side_effect = stopped_child
-                launch.return_value.poll.return_value = 0
+                # A partial close marker can arrive while the child is still alive.
+                if output.startswith(READY + "\n") and not output.endswith("\n"):
+                    launch.return_value.poll.side_effect = [None, 0, 0]
+                else:
+                    launch.return_value.poll.return_value = 0
                 with self.assertRaises(RuntimeError):
                     verify.native_system_close()
                 action.assert_not_called()
