@@ -365,12 +365,12 @@ end run
 
 def native_system_close():
     """Optional, authorized macOS device check. Never clicks another window."""
+    action_log = EVIDENCE / "native-system-close-action.log"
+    action_log.unlink(missing_ok=True)
     verify_locked_sources()
     if sys.platform != "darwin":
         raise RuntimeError("system close check requires a macOS desktop")
     log = EVIDENCE / "native-system-close.log"
-    action_log = EVIDENCE / "native-system-close-action.log"
-    action_log.unlink(missing_ok=True)
     with log.open("w", encoding="utf-8") as output:
         p = subprocess.Popen(
             [str(BINARY), "--native-system-close-smoke"],
@@ -393,7 +393,7 @@ def native_system_close():
                 ["osascript", "-e", SYSTEM_CLOSE_SCRIPT, str(p.pid)],
                 capture_output=True, text=True, timeout=10, check=False,
             )
-            action_log.write_text(action.stdout + action.stderr)
+            (EVIDENCE / "native-system-close-diagnostics.log").write_text(action.stderr, encoding="utf-8")
             require(action.returncode == 0 and action.stdout.strip() == "AX_CLOSE_PRESSED", "System close button not verified; check local Accessibility permissions")
             require(p.wait(timeout=5) == 0, "Native process did not exit cleanly")
         finally:
@@ -407,6 +407,8 @@ def native_system_close():
                     p.kill()
                     p.wait()
     verify_native_markers(log.read_text(), "system-close")
+    # A press alone is not a successful close if shutdown or worker reaping failed.
+    action_log.write_text(action.stdout, encoding="utf-8")
 
 
 if __name__ == "__main__":
