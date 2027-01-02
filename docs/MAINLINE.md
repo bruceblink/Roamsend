@@ -4,8 +4,8 @@ RoamSend 从已批准的薄荷绿双栏原型全新实现。Rune 是唯一研发
 
 ## 1. 当前进度与下一步
 
-截至 2027-01-02，核对的[代码基线](https://github.com/bruceblink/roamsend/tree/aad6d4188a848128d0745f945ca5c88514e8efaf)
-为 `aad6d4188a848128d0745f945ca5c88514e8efaf`。**R0 部分通过，R1 仅有设计映射，R2–R14 尚未验收。**
+截至 2027-01-02，核对的[代码基线](https://github.com/bruceblink/roamsend/tree/e005fd12709cadbe68043d90cf637416cfb29506)
+为 `e005fd12709cadbe68043d90cf637416cfb29506`。**R0 部分通过，R1 仅有设计映射，R2–R14 尚未验收。**
 
 - 旧客户端不作为功能清单、测试基准、依赖或回退入口。
 - [独立 R0 实验](../experiments/rune-r0/README.md)：Rune 与 Rune Kit Core 固定为
@@ -22,10 +22,17 @@ RoamSend 从已批准的薄荷绿双栏原型全新实现。Rune 是唯一研发
   最后一种情况下，窗口就绪通知在关闭后到达，不能据此断言没有渲染首帧。
 
 - [PR #25 的主线复验](https://github.com/bruceblink/Roamsend/actions/runs/53168356513/job/164644486022)：
-  使用上面的代码基线及制品 18413232064，原始 ZIP 的 SHA-256 为
+  使用提交 `aad6d4188a848128d0745f945ca5c88514e8efaf` 及制品 18413232064，原始 ZIP 的 SHA-256 为
   `e0616c908ec5303516b0b4e2f9ced9849550960f3cfe52b9ea27254f32658949`。
   使用 `verify_archive.py --lifecycle` 回放，24 项 Rust 测试、14 组离屏图与状态树摘要、三组退出日志通过。
-  校验器要求 Rust 测试汇总包含完整的非负秒数，拒绝截断和尾随异常文本。回放不证明系统关闭按钮已经验证。
+
+- [PR #26](https://github.com/bruceblink/Roamsend/pull/26) 修正了回放校验器，拒绝耗时截断或末尾有异常文本的 Rust 测试汇总。
+  [主线 macOS ARM64 检查](https://github.com/bruceblink/Roamsend/actions/runs/53231572780/job/164845652700) 通过。
+  制品 18438387809 的原始 ZIP SHA-256 为
+  `91aeba39a9cd4227a38ce081275358cd9a557431bc8fe945fbf86a754045a19a`。
+  使用 `python3 -B -O` 运行校验器，按上述摘要与本节代码基线执行 `--lifecycle` 回放：
+  同一制品记录了 24 项 Rust 测试通过、14 组离屏图与状态树摘要匹配，以及正常退出、主动取消、
+  就绪前请求关闭三组回收日志。回放不操作系统窗口，也不证明真实文件传输。
 
 ### 新版首发目标与执行顺序
 
@@ -33,7 +40,12 @@ RoamSend 从已批准的薄荷绿双栏原型全新实现。Rune 是唯一研发
 校验内容、处理冲突、取消和失败恢复。下列分组用于判断进度，不改变第 5 节顺序和验收条件。
 
 1. **R0–R2：可运行的原生基础。** 下一步在隔离的 macOS 会话补齐同一候选的系统关闭按钮操作与回收记录。
-   历史版本的辅助功能操作不能替代本次证据。默认仅后台离屏测试，不操作使用者桌面。
+   仅在已授权的独立图形会话中，从 `experiments/rune-r0` 先执行 `cargo build --locked`，再运行
+   `RUNE_GPU_LOG=1 python3 scripts/verify.py native-system-close`。
+   核对提交、子进程和唯一目标窗口，单独保留操作回执 `AX_CLOSE_PRESSED`。
+   进程日志须依次出现 `R0_NATIVE_WINDOW_READY`、`R0_NATIVE_WINDOW_CLOSE`、
+   `R0_NATIVE_SHUTDOWN`、`R0_NATIVE_WORKER_REAPED Cancelled`，进程退出码须为 0。
+   缺少独立会话或权限时保留待验收状态。历史操作和强制结束进程均不计入。默认后台离屏测试，不操作使用者桌面。
    核对各平台限制后再关闭 R0。R1 审查第 7 节视觉差异，分别与 Siftivra、PAP 核对组件身份、
    功能开关和构建结果；不提前换锁。R2 逐平台验证宿主和权限。
 2. **R3–R6：可用的桌面传输。** 从独立核心接入真实传输，再接入工作区。以双进程收发、
