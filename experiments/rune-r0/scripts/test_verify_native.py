@@ -131,5 +131,34 @@ class SourceIdentityTests(unittest.TestCase):
             ])
 
 
+class SystemCloseReadinessTests(unittest.TestCase):
+    def test_no_action_on_partial_ambiguous_or_closed_window(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import verify
+
+        for output in (READY, "diagnostic: " + READY + "\n", READY + "_LATE\n",
+                       READY + "\n" + CLOSE + "\n", READY + "\n" + READY + "\n"):
+            with self.subTest(output=output), tempfile.TemporaryDirectory() as tmp, (
+                patch.object(verify, "EVIDENCE", Path(tmp))
+            ), patch.object(verify, "verify_locked_sources"), patch.object(
+                verify.sys, "platform", "darwin"
+            ), patch.object(verify.subprocess, "Popen") as launch, patch.object(
+                verify.subprocess, "run"
+            ) as action:
+                def stopped_child(*args, **kwargs):
+                    kwargs["stdout"].write(output)
+                    kwargs["stdout"].flush()
+                    return launch.return_value
+
+                action.return_value.stdout = action.return_value.stderr = ""
+                launch.side_effect = stopped_child
+                launch.return_value.poll.return_value = 0
+                with self.assertRaises(RuntimeError):
+                    verify.native_system_close()
+                action.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
