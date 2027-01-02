@@ -160,5 +160,55 @@ class SystemCloseReadinessTests(unittest.TestCase):
                 action.assert_not_called()
 
 
+    def test_receipt_requires_clean_exit_and_valid_log(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock, patch
+        import verify
+
+        for status, markers, success in [
+            (1, VALID["system-close"], False),
+            (0, [READY, CLOSE, SHUTDOWN], False),
+            (0, VALID["system-close"], True),
+        ]:
+            with self.subTest(status=status, markers=markers), tempfile.TemporaryDirectory() as tmp, (
+                patch.object(verify, "EVIDENCE", Path(tmp))
+            ), patch.object(verify, "verify_locked_sources"), patch.object(
+                verify.sys, "platform", "darwin"
+            ), patch.object(verify.subprocess, "Popen") as launch, patch.object(
+                verify.subprocess, "run"
+            ) as action:
+                receipt = Path(tmp) / "native-system-close-action.log"
+                receipt.write_text("previous run")
+                child = Mock(pid=1234)
+                child.poll.side_effect = [None, status]
+                child.wait.return_value = status
+
+                def start(*args, **kwargs):
+                    self.assertFalse(receipt.exists())
+                    output = kwargs["stdout"]
+                    output.write(READY + "\n")
+                    output.flush()
+
+                    def press(command, **options):
+                        self.assertEqual(command[-1], "1234")
+                        output.write("\n".join(markers[1:]) + "\n")
+                        output.flush()
+                        return Mock(returncode=0, stdout="AX_CLOSE_PRESSED\n", stderr="")
+
+                    action.side_effect = press
+                    return child
+
+                launch.side_effect = start
+                if success:
+                    verify.native_system_close()
+                    self.assertEqual(receipt.read_text(), "AX_CLOSE_PRESSED\n")
+                else:
+                    with self.assertRaises(RuntimeError):
+                        verify.native_system_close()
+                    self.assertFalse(receipt.exists())
+                action.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
