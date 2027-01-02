@@ -380,11 +380,11 @@ def native_system_close():
             deadline = time.monotonic() + 15
             while True:
                 # A partial line or diagnostic mentioning readiness is not a receipt.
-                complete = log.read_text().split("\n")[:-1]
+                *complete, pending = log.read_text().split("\n")
                 markers = [line for line in complete if line.startswith("R0_NATIVE_")]
-                if markers == ["R0_NATIVE_WINDOW_READY"] and p.poll() is None:
+                if markers == ["R0_NATIVE_WINDOW_READY"] and not pending and p.poll() is None:
                     break
-                if markers:
+                if markers and markers != ["R0_NATIVE_WINDOW_READY"]:
                     raise RuntimeError("unexpected lifecycle before close action")
                 if p.poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError("native window did not become ready")
